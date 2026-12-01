@@ -12,6 +12,7 @@ import greeter
 import power
 import prefs
 import repos
+import update
 import users
 
 HELP = """kitten                    агент настройки системы
@@ -39,6 +40,7 @@ kitten user add           создать пользователя (нужен su
 kitten user switch        выйти и выбрать пользователя на экране входа
 kitten user setup <имя>   отдать тему и виджеты (нужен sudo)
 kitten user update        обновить оформление всем (нужен sudo)
+kitten update             получить свежее оформление (не для автора темы)
 kitten user remove [имя]  удалить пользователя с его файлами (нужен sudo)
 kitten greeter [test|install|remove]   экран входа с выбором пользователя
 kitten sounds             прослушать звуки сессий
@@ -72,6 +74,7 @@ kitten user add           create a user (needs sudo)
 kitten user switch        log out and pick a user on the login screen
 kitten user setup <name>  hand over theme and widgets (sudo)
 kitten user update        update the setup for everyone (sudo)
+kitten update             get the newest setup (not for the theme author)
 kitten user remove [name] delete a user and their files (needs sudo)
 kitten greeter [test|install|remove]   login screen with a user picker
 kitten sounds             play the session sounds
@@ -464,6 +467,11 @@ def check():
     reg = registry()
     line(bool(reg["hubs"]), tr("хабов подключено: ", "hubs connected: ") + str(len(reg["hubs"])))
     print(tr("Всё в порядке.", "All good.") if not bad else tr("Проблем: ", "Problems: ") + str(bad))
+    if update.source():
+        if sys.stdin.isatty():
+            update.run(tr)
+        else:
+            print(tr("Обновления: kitten update", "Updates: kitten update"))
     return bad
 
 
@@ -540,6 +548,10 @@ def main(a):
         prefs.set_ui(rest[0], {"show": True, "hide": False}.get(cmd, not prefs.ui()[rest[0]]))
     elif cmd in ("user", "users"):
         user(rest)
+    elif cmd == "update":
+        if "--json" in rest:
+            return print(json.dumps({"possible": bool(update.source())}))
+        sys.exit(update.run(tr))
     elif cmd == "greeter":
         screen(rest)
     elif cmd == "sounds":

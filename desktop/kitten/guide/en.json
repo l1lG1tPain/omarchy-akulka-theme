@@ -63,6 +63,7 @@
     "Not copied: passwords, keys, Claude and git settings, browser, projects, files and third-party widgets. The hub is new and empty.",
     "Hand the theme and widgets to an existing user: kitten user setup NAME. It applies at their next login; personal settings are kept.",
     "After changes, update every other user: kitten user update. It applies at each next login; wait for the done notification (shown in Russian).",
+    "Newest setup for another user: Cat → get the Cat update, or Check. It comes from the public theme repository; no GitHub login needed.",
     "To delete: Home → Computer users → delete on the user's row, or kitten user remove. The account and all its files are erased; a copy in ~/user-backups is offered first.",
     "You cannot delete yourself, an administrator or the user the computer logs in as at startup. The user must be logged out."
    ]

@@ -52,6 +52,23 @@ def theme():
     say(run("omarchy", "theme", "set", "akulka"), tr("цвета и обои темы", "theme colors and wallpaper"))
 
 
+def remember_source():
+    """Откуда и какую версию поставили: по этому kitten update узнаёт про свежую."""
+    try:
+        with open(os.path.join(HERE, "update-url"), encoding="utf-8") as f:
+            url = f.read().strip()
+    except OSError:
+        return
+    commit = ""
+    if os.path.isdir(os.path.join(SOURCE, ".git")):
+        r = subprocess.run(["git", "-C", SOURCE, "rev-parse", "HEAD"], capture_output=True, text=True)
+        commit = r.stdout.strip()
+    path = os.path.join(HOME, ".config/akulka/source.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"url": url, "commit": commit}, f)
+
+
 def bar_layout():
     try:
         with open(SHELL, encoding="utf-8") as f:
@@ -309,6 +326,7 @@ Previous files are copied to ~/.local/state/akulka-kit/bak/. Undo: install.sh re
     first_hub()
     boot()
     greeter()
+    remember_source()
     print(tr("Тема установлена. Если что-то не появилось: omarchy restart shell",
              "Theme installed. If something is missing: omarchy restart shell"))
 

@@ -72,6 +72,7 @@ BarWidget {
 
   property var people: ({ "users": [], "greeter": false })
   property bool usersOpen: false
+  property var updates: ({ "possible": false })
   property var power: ({ "laptop": false, "lid": false, "awake": false })
   property var ui: ({})
   property var keys: ({})
@@ -107,6 +108,7 @@ BarWidget {
     uiProc.running = true
     usersProc.running = true
     powerProc.running = true
+    updateProc.running = true
   }
 
   function setPower(mode) {
@@ -210,6 +212,15 @@ BarWidget {
     command: ["python3", root.cli, "users", "--json"]
     stdout: StdioCollector {
       onStreamFinished: { try { root.people = JSON.parse(text) } catch (e) { console.warn("akulka.kitten: пользователи", e) } }
+    }
+  }
+
+  // Обновление из пакета темы есть не везде: у автора кнопки нет.
+  Process {
+    id: updateProc
+    command: ["python3", root.cli, "update", "--json"]
+    stdout: StdioCollector {
+      onStreamFinished: { try { root.updates = JSON.parse(text) } catch (e) { console.warn("akulka.kitten: обновления", e) } }
     }
   }
 
@@ -611,6 +622,12 @@ BarWidget {
               Tile { width: system.tileWidth; icon: "󰸉"; label: root.t("wallpaper"); say: root.t("wallpaper.say"); onClicked: root.run(["omarchy", "theme", "bg", "next"]) }
               Tile { width: system.tileWidth; icon: "󰄬"; label: root.t("check"); say: root.t("check.say"); onClicked: root.floating("\"$HOME/kitten/bin/kitten\" check") }
               Tile { width: system.tileWidth; icon: "󰚰"; label: root.t("update"); say: root.t("update.say"); onClicked: root.floating("omarchy-update") }
+            }
+
+            Pill {
+              visible: root.shown("cat.system") && root.updates.possible
+              label: "󰚰 " + root.t("cat.update"); say: root.t("cat.update.say")
+              onClicked: root.floating("\"$HOME/kitten/bin/kitten\" update")
             }
 
             // Свёрнуто: нужно редко, а действия требуют пароль администратора.
