@@ -8,6 +8,9 @@ bash ~/.config/omarchy/themes/akulka/install.sh
 Первая команда ставит цвета и обои. Omarchy не даёт темам запускать код, поэтому всё остальное
 подключает вторая: она показывает список изменений и спрашивает подтверждение.
 
+Установка из каталога тем Omarchy приносит только цвета, обои и картинки, `install.sh` в ней нет.
+Чтобы получить остальное, выполни обе команды выше (с адресом репозитория).
+
 Что добавляется: акула и Кэт в панели, сочетания Super+Alt+H и Super+Alt+C (с Shift — сразу агент),
 «Скопировать как путь», кнопка меню, «О системе», экран блокировки, меню звука («Не беспокоить», звуки) и батареи (выход, перезагрузка, выключение), первый хаб, звуки сессий
 и экран входа с выбором пользователя (спросит пароль администратора).
@@ -36,6 +39,9 @@ picker (asks for the admin password). Users created from the Cat menu get this s
 the menu also switches and deletes users. Undo with `install.sh remove`.
 Requires Omarchy, Python 3 and Claude Code. The lock screen is installed only on the Omarchy version
 it was made for; otherwise the stock one stays.
+
+Installing from the Omarchy theme catalog brings only colors, wallpaper and images, without `install.sh`.
+For everything else, run both commands above (with the repository URL).
 
 ## License
 Code: MIT ([LICENSE](LICENSE)). Kitten: MIT, selling not allowed ([LICENSE-KITTEN](LICENSE-KITTEN)).
