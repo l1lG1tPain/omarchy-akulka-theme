@@ -1,5 +1,5 @@
 """Свежее оформление из открытого репозитория темы. Вход в GitHub и ключи не нужны."""
-import json, os, subprocess, tempfile
+import json, os, pwd, subprocess, tempfile
 
 import users
 
@@ -7,6 +7,7 @@ HOME = os.path.expanduser("~")
 MARK = os.path.join(HOME, "kitten/.installed-by-hub")
 SOURCE = os.path.join(HOME, ".config/akulka/source.json")  # пишет установщик темы
 THEME = os.path.join(HOME, ".config/omarchy/themes/akulka")
+LOG = "/tmp/omarchy-update.log"  # общий для всех пользователей: чужой файл не даёт обновить систему
 ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # открытому репозиторию пароль не нужен
 
 
@@ -29,6 +30,25 @@ def latest(url):
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
+
+
+def system(tr):
+    """Обновление Omarchy и пакетов; убирает журнал, оставшийся от другого пользователя."""
+    if not users.admin(pwd.getpwuid(os.getuid()).pw_name):
+        print("✖ " + tr("пакеты системы обновляет только администратор",
+                        "only an administrator updates the system packages"))
+        return 1
+    try:
+        foreign = os.lstat(LOG).st_uid != os.getuid()
+    except OSError:
+        foreign = False
+    if foreign:
+        print(tr("Мешает журнал обновления другого пользователя. Уберу его: sudo спросит твой пароль.",
+                 "Another user's update log is in the way. Removing it: sudo asks for your password."))
+        if users.sudo("rm", "-f", "--", LOG):
+            print("✖ " + tr("не получилось убрать, обновление не запущено", "could not remove it, update not started"))
+            return 1
+    return subprocess.call(["omarchy-update"])
 
 
 def run(tr, ask=input):

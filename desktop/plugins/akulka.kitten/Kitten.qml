@@ -73,6 +73,8 @@ BarWidget {
   property var people: ({ "users": [], "greeter": false })
   property bool usersOpen: false
   property var updates: ({ "possible": false })
+  // Пакеты Omarchy обновляет только администратор.
+  readonly property bool admin: people.users.some(u => u.current && u.admin)
   property var power: ({ "laptop": false, "lid": false, "awake": false })
   property var ui: ({})
   property var keys: ({})
@@ -621,11 +623,16 @@ BarWidget {
               Tile { width: system.tileWidth; icon: "󰸌"; label: root.t("theme"); say: root.t("theme.say"); onClicked: root.run(["omarchy-shell", "shell", "summon", "omarchy.image-picker", "{\"source\":\"themes\"}"]) }
               Tile { width: system.tileWidth; icon: "󰸉"; label: root.t("wallpaper"); say: root.t("wallpaper.say"); onClicked: root.run(["omarchy", "theme", "bg", "next"]) }
               Tile { width: system.tileWidth; icon: "󰄬"; label: root.t("check"); say: root.t("check.say"); onClicked: root.floating("\"$HOME/kitten/bin/kitten\" check") }
-              Tile { width: system.tileWidth; icon: "󰚰"; label: root.t("update"); say: root.t("update.say"); onClicked: root.floating("omarchy-update") }
+              Tile {
+                width: system.tileWidth; icon: "󰚰"; label: root.t("update")
+                visible: root.admin || root.updates.possible
+                say: root.t(root.admin ? "update.say" : "cat.update.say")
+                onClicked: root.floating("\"$HOME/kitten/bin/kitten\" " + (root.admin ? "upgrade" : "update"))
+              }
             }
 
             Pill {
-              visible: root.shown("cat.system") && root.updates.possible
+              visible: root.shown("cat.system") && root.updates.possible && root.admin
               label: "󰚰 " + root.t("cat.update"); say: root.t("cat.update.say")
               onClicked: root.floating("\"$HOME/kitten/bin/kitten\" update")
             }
@@ -728,6 +735,34 @@ BarWidget {
                           onClicked: root.floating("\"$HOME/kitten/bin/kitten\" user remove " + person.modelData.name)
                         }
                       }
+                    }
+                  }
+
+                  // Только у автора: остальные берут обновления своей кнопкой.
+                  Card {
+                    visible: !root.updates.possible && root.people.users.length > 1 && root.admin
+                    width: parent.width
+                    height: Style.space(46)
+                    say: root.t("users.update.say")
+                    onClicked: root.floating("\"$HOME/kitten/bin/kitten\" user update")
+
+                    Label {
+                      id: shareIcon
+                      anchors.left: parent.left
+                      anchors.leftMargin: Style.space(12)
+                      anchors.verticalCenter: parent.verticalCenter
+                      color: root.pink
+                      font.pixelSize: Style.font.body * 1.5
+                      text: "󰚰"
+                    }
+                    Column {
+                      anchors.left: shareIcon.right
+                      anchors.leftMargin: Style.space(12)
+                      anchors.right: parent.right
+                      anchors.rightMargin: Style.space(10)
+                      anchors.verticalCenter: parent.verticalCenter
+                      Label { width: parent.width; font.bold: true; text: root.t("users.update") }
+                      Label { width: parent.width; opacity: 0.65; font.pixelSize: Style.font.bodySmall; text: root.t("users.update.sub") }
                     }
                   }
 

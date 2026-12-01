@@ -14,7 +14,7 @@ BarWidget {
   moduleName: "akulka.kit"
 
   // Запасной спрайт, если кит не отдал свой.
-  property var sprite: [
+  readonly property var fallback: [
     "............DD.............",
     "...........DDDDD.........DD",
     "..........BBBBBBB.......DDD",
@@ -48,9 +48,21 @@ BarWidget {
     "n": "#e58fa8", "P": "#f27aa8", "p": "#b94a74"
   })
   property bool isCat: false
+  property var sprite: fallback
+  // По значку на каждый хаб; хабов нет — в панели пусто.
+  property var hubs: []
+  // "" — меню показывает главный хаб, иначе путь выбранного значком.
+  property string picked: ""
+  property string shownHub: ""
+  property Item anchorButton: null
+  property bool hovering: false
+  signal swam(string path)
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property int columns: sprite[0].length
-  readonly property var palette: Object.assign({}, season, kitty, alwaysBlue ? calm : (worstLimit >= 90 ? hot : (worstLimit >= 70 ? warm : calm)))
+  readonly property var palette: paletteFor(alwaysBlue)
+  function paletteFor(blue) {
+    return Object.assign({}, season, kitty, blue ? calm : (worstLimit >= 90 ? hot : (worstLimit >= 70 ? warm : calm)))
+  }
 
   property var sessions: []
   property var limits: []
@@ -62,9 +74,39 @@ BarWidget {
   function shown(key) { return ui["shark." + key] !== false }
   // Имена, по которым Omarchy открывает меню хоткеем.
   readonly property bool opened: listOpen
-  function open() { if (!listOpen) toggleList() }
+  function open() { if (!listOpen) { pick(""); toggleList() } }
   // Скрытая акула появляется, только пока открыто меню.
-  visible: shown("bar") || listOpen
+  visible: (shown("bar") && hubs.length > 0) || listOpen
+
+  // Окружение команд кита, чтобы они работали с выбранным хабом.
+  readonly property var hubEnv: ({ "KIT_HOME": picked, "AKULKA_HUB": picked })
+
+  function pick(path) {
+    if (picked === path) return
+    picked = path
+    var hub = hubs.filter(function(h) { return h.path === (path || shownHub) })[0]
+    if (hub) {
+      kitBin = hub.bin
+      isCat = hub.cat
+      alwaysBlue = hub.blue
+      sprite = hub.sprite.length ? hub.sprite : fallback
+    }
+    // Данные прежнего хаба не показываем.
+    projects = []; days = []; today = ({}); fetched = ({}); loaded = false; notice = ""
+    dashProc.running = false
+    todayProc.running = false
+    poll.running = false
+  }
+
+  // Клик по значку: тот же хаб закрывает меню, другой переключает его.
+  function show(path, item) {
+    var same = listOpen && anchorButton === item
+    anchorButton = item
+    if (same) return close()
+    pick(path)
+    if (listOpen) { refresh(); todayProc.running = true }
+    else toggleList()
+  }
 
   function resetText(l) {
     if (l.expired) return t("limit.expired")
@@ -133,6 +175,7 @@ BarWidget {
   // Команды запускаются списком аргументов, без оболочки: имена проектов в неё не попадают.
   function terminal(args) {
     close()
+    if (picked) args = ["env", "KIT_HOME=" + picked].concat(args)
     Quickshell.execDetached(["omarchy-launch-tui", "--app-id=org.omarchy.kit"].concat(args))
   }
 
@@ -205,8 +248,8 @@ BarWidget {
     Quickshell.execDetached(["python3", script, "focus", String(pid)])
   }
 
-  function tooltip() {
-    var lines = [strings.t("tip.keys")]
+  function tooltip(name) {
+    var lines = (hubs.length > 1 ? [name] : []).concat([strings.t("tip.keys")])
     if (limits.length)
       lines.push(strings.t("tip.limit") + " " + limits.map(function(l) { return strings.t("limit." + l.label) + " " + l.percent + "%" }).join("  ·  "))
     return lines.join("\n")
@@ -215,6 +258,7 @@ BarWidget {
   Process {
     id: poll
     command: ["python3", root.script, "list"]
+    environment: root.hubEnv
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -226,6 +270,12 @@ BarWidget {
           root.alwaysBlue = data.blue
           root.isCat = data.cat
           root.ui = data.ui
+          // Значки перерисовываются, только когда список хабов изменился.
+          if (JSON.stringify(data.hubs) !== JSON.stringify(root.hubs)) {
+            root.anchorButton = null
+            root.hubs = data.hubs
+          }
+          root.shownHub = root.picked ? root.shownHub : data.hub
           root.keys = data.keys
           if (data.sprite.length && JSON.stringify(data.sprite) !== JSON.stringify(root.sprite))
             root.sprite = data.sprite
@@ -239,6 +289,7 @@ BarWidget {
   Process {
     id: dashProc
     command: ["python3", root.cli, "repos", "--json"]
+    environment: root.hubEnv
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -257,6 +308,7 @@ BarWidget {
 
   Process {
     id: fetchProc
+    environment: root.hubEnv
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -291,12 +343,14 @@ BarWidget {
 
   Process {
     id: bindProc
+    environment: root.hubEnv
     onExited: root.refresh()
   }
 
   Process {
     id: todayProc
     command: ["python3", root.script, "today"]
+    environment: root.hubEnv
     stdout: StdioCollector {
       onStreamFinished: { try { root.today = JSON.parse(text) } catch (e) { console.warn("akulka.kit: сводка", e) } }
     }
@@ -310,7 +364,8 @@ BarWidget {
     onTriggered: if (!poll.running) poll.running = true
   }
 
-  readonly property var pixels: {
+  readonly property var pixels: pixelsOf(sprite)
+  function pixelsOf(sprite) {
     var out = []
     for (var y = 0; y < sprite.length; y++)
       for (var x = 0; x < sprite[y].length; x++)
@@ -321,20 +376,18 @@ BarWidget {
   // Размер пикселя кратен физическим пикселям экрана, чтобы спрайт не мылился.
   readonly property real dpr: Screen.devicePixelRatio
   readonly property real unit: Math.max(1, Math.round(1.34 * dpr)) / dpr
-  readonly property real spriteWidth: columns * unit
-  readonly property real spriteHeight: sprite.length * unit
 
   // Кадр взмаха хвоста: 0 — покой, ±1 — сдвиг хвоста на пиксель.
   property int wag: 0
 
   // Путь к хабу передаётся аргументом, без разбора оболочкой.
   function launch(args) {
-    swim.restart()
+    swam(picked || shownHub)
     Quickshell.execDetached(["omarchy-launch-tui", "--app-id=org.omarchy.kit", kitBin].concat(args))
   }
 
   function usage() {
-    swim.restart()
+    swam(picked || shownHub)
     var quoted = "'" + kitBin.replace(/'/g, "'\\''") + "'"
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", quoted + " usage"])
   }
@@ -343,8 +396,8 @@ BarWidget {
   implicitHeight: visible ? layout.implicitHeight : 0
 
   Timer {
-    running: (button.tooltipHovered || root.working) && Style.duration(1) > 0
-    interval: button.tooltipHovered ? 220 : 380
+    running: (root.hovering || root.working) && Style.duration(1) > 0
+    interval: root.hovering ? 220 : 380
     repeat: true
     property int step: 0
     onTriggered: root.wag = [1, 0, -1, 0][step++ % 4]
@@ -353,51 +406,67 @@ BarWidget {
 
   Grid {
     id: layout
-    columns: root.vertical ? 1 : 2
+    columns: root.vertical ? 1 : root.hubs.length + 1
 
-  WidgetButton {
-    id: button
-    bar: root.bar
-    hasVisualContent: true
-    labelVisible: false
-    fixedWidth: root.vertical ? root.barSize : root.spriteWidth + Style.space(10)
-    fixedHeight: root.vertical ? root.spriteWidth + Style.space(10) : root.barSize
-    tooltipText: root.tooltip()
-    onPressed: function(b) {
-      if (b === Qt.RightButton) root.openHub()
-      else if (b === Qt.MiddleButton) { root.close(); root.usage() }
-      else root.toggleList()
-    }
+  Repeater {
+    id: icons
+    model: root.hubs
 
-    Item {
-      id: shark
-      width: root.spriteWidth
-      height: root.spriteHeight
-      x: Math.round((button.width - width) / 2 * root.dpr) / root.dpr + offset
-      // Пока агент работает, акула покачивается на волне.
-      y: Math.round((button.height - height) / 2 * root.dpr) / root.dpr + (root.working ? root.wag * root.unit : 0)
-      scale: button.pressScale
-      rotation: root.vertical ? 90 : 0
-      property real offset: 0
-
-      Repeater {
-        model: root.pixels
-        Rectangle {
-          required property var modelData
-          x: modelData.x * root.unit
-          y: (modelData.y + (modelData.x >= root.columns - 4 ? root.wag : 0)) * root.unit
-          width: root.unit
-          height: root.unit
-          color: root.palette[modelData.c]
-          antialiasing: false
-        }
+    WidgetButton {
+      id: button
+      required property var modelData
+      readonly property var art: modelData.sprite.length ? modelData.sprite : root.fallback
+      readonly property var colors: root.paletteFor(modelData.blue)
+      readonly property int artColumns: art[0].length
+      readonly property real artWidth: artColumns * root.unit
+      onTooltipHoveredChanged: root.hovering = tooltipHovered
+      bar: root.bar
+      hasVisualContent: true
+      labelVisible: false
+      fixedWidth: root.vertical ? root.barSize : button.artWidth + Style.space(10)
+      fixedHeight: root.vertical ? button.artWidth + Style.space(10) : root.barSize
+      tooltipText: root.tooltip(modelData.name)
+      onPressed: function(b) {
+        if (b === Qt.RightButton) { root.pick(modelData.path); root.openHub() }
+        else if (b === Qt.MiddleButton) { root.pick(modelData.path); root.close(); root.usage() }
+        else root.show(modelData.path, button)
       }
 
-      // Рывок вперёд (морда слева) при клике.
-      SequentialAnimation {
-        id: swim
-        NumberAnimation { target: shark; property: "offset"; to: -4; duration: Style.duration(110); easing.type: Easing.OutCubic }
-        NumberAnimation { target: shark; property: "offset"; to: 0; duration: Style.duration(160); easing.type: Easing.OutCubic }
+      Item {
+        id: shark
+        width: button.artWidth
+        height: button.art.length * root.unit
+        x: Math.round((button.width - width) / 2 * root.dpr) / root.dpr + offset
+        // Пока агент работает, акула покачивается на волне.
+        y: Math.round((button.height - height) / 2 * root.dpr) / root.dpr + (root.working ? root.wag * root.unit : 0)
+        scale: button.pressScale
+        rotation: root.vertical ? 90 : 0
+        property real offset: 0
+
+        Repeater {
+          model: root.pixelsOf(button.art)
+          Rectangle {
+            required property var modelData
+            x: modelData.x * root.unit
+            y: (modelData.y + (modelData.x >= button.artColumns - 4 ? root.wag : 0)) * root.unit
+            width: root.unit
+            height: root.unit
+            color: button.colors[modelData.c]
+            antialiasing: false
+          }
+        }
+
+        Connections {
+          target: root
+          function onSwam(path) { if (path === button.modelData.path) swim.restart() }
+        }
+
+        // Рывок вперёд (морда слева) при клике.
+        SequentialAnimation {
+          id: swim
+          NumberAnimation { target: shark; property: "offset"; to: -4; duration: Style.duration(110); easing.type: Easing.OutCubic }
+          NumberAnimation { target: shark; property: "offset"; to: 0; duration: Style.duration(160); easing.type: Easing.OutCubic }
+        }
       }
     }
   }
@@ -414,7 +483,7 @@ BarWidget {
     tooltipText: root.sessions.length
       ? root.sessions.map(function(s) { return s.project + " — " + root.stateNames[s.state] }).join("\n")
       : strings.t("badge.empty")
-    onPressed: root.toggleList()
+    onPressed: { root.anchorButton = badge; if (!root.listOpen) root.pick(""); root.toggleList() }
 
     Rectangle {
       anchors.centerIn: parent
@@ -551,7 +620,7 @@ BarWidget {
   // KeyboardPanel берёт клавиатуру при открытии, поэтому меню закрывается по Esc.
   KeyboardPanel {
     id: popup
-    anchorItem: button
+    anchorItem: root.anchorButton || badge
     owner: root
     bar: root.bar
     open: root.listOpen

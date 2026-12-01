@@ -40,6 +40,7 @@ kitten user add           создать пользователя (нужен su
 kitten user switch        выйти и выбрать пользователя на экране входа
 kitten user setup <имя>   отдать тему и виджеты (нужен sudo)
 kitten user update        обновить оформление всем (нужен sudo)
+kitten upgrade            обновить Omarchy и пакеты (администратор)
 kitten update             получить свежее оформление (не для автора темы)
 kitten user remove [имя]  удалить пользователя с его файлами (нужен sudo)
 kitten greeter [test|install|remove]   экран входа с выбором пользователя
@@ -74,6 +75,7 @@ kitten user add           create a user (needs sudo)
 kitten user switch        log out and pick a user on the login screen
 kitten user setup <name>  hand over theme and widgets (sudo)
 kitten user update        update the setup for everyone (sudo)
+kitten upgrade            update Omarchy and packages (administrator)
 kitten update             get the newest setup (not for the theme author)
 kitten user remove [name] delete a user and their files (needs sudo)
 kitten greeter [test|install|remove]   login screen with a user picker
@@ -548,6 +550,8 @@ def main(a):
         prefs.set_ui(rest[0], {"show": True, "hide": False}.get(cmd, not prefs.ui()[rest[0]]))
     elif cmd in ("user", "users"):
         user(rest)
+    elif cmd == "upgrade":
+        sys.exit(update.system(tr))
     elif cmd == "update":
         if "--json" in rest:
             return print(json.dumps({"possible": bool(update.source())}))

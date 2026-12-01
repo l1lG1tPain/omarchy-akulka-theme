@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """Сессии kit для виджета-акулы.
 hook (JSON события Claude Code в stdin) · list · projects · today (JSON для панели) · focus <pid> · mute · demo"""
-import fcntl, json, os, shutil, subprocess, sys, time
+import fcntl, hashlib, json, os, shutil, subprocess, sys, time
 
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "akulka-kit")
 USAGE = os.path.expanduser("~/.local/state/omarchy/agents/usage/claude.json")
 
 
+def is_hub(path):
+    return os.path.isfile(os.path.join(path, "bin", "kit")) and os.path.isdir(os.path.join(path, "projects"))
+
+
 def active_hub():
-    """Главный хаб из списка котёнка; без списка — ~/kit или ~/AkulkaHub."""
+    """Хаб, выбранный в панели; иначе главный из списка котёнка; без списка — ~/kit или ~/AkulkaHub."""
+    picked = os.environ.get("AKULKA_HUB", "")
+    if picked and is_hub(picked):
+        return picked
     try:
         with open(os.path.expanduser("~/.config/akulka/hubs.json"), encoding="utf-8") as f:
             path = json.load(f)["active"]
@@ -361,6 +368,48 @@ def refresh_usage():
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def hub_paths():
+    """Все хабы пользователя: список котёнка и ~/kit; без списка — ~/AkulkaHub. Только существующие."""
+    try:
+        with open(os.path.expanduser("~/.config/akulka/hubs.json"), encoding="utf-8") as f:
+            listed = [h["path"] for h in json.load(f)["hubs"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        listed = [os.path.expanduser("~/AkulkaHub")]
+    own = os.path.expanduser("~/kit")
+    if own not in listed:
+        listed.insert(0, own)
+    return [p for p in dict.fromkeys(listed) if isinstance(p, str) and is_hub(p)]
+
+
+def hub_sprite(path):
+    """Спрайт чужого хаба: его brand.py грузится отдельным процессом, ответ помнится 10 минут."""
+    if path == HUB:
+        return sprite()
+    cache = os.path.join(RUN, "sprite-" + hashlib.sha1(path.encode()).hexdigest()[:12])
+    try:
+        if time.time() - os.path.getmtime(cache) < 600:
+            return json.loads(read(cache))
+    except (OSError, ValueError):
+        pass
+    try:
+        r = subprocess.run([sys.executable, "-B", os.path.abspath(__file__), "sprite"], capture_output=True,
+                           text=True, timeout=3, env={**os.environ, "AKULKA_HUB": path})
+        rows = json.loads(r.stdout)
+        os.makedirs(RUN, mode=0o700, exist_ok=True)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(rows, f)
+        return rows
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def hubs():
+    return [{"path": p, "name": os.path.basename(p), "bin": os.path.join(p, "bin", "kit"),
+             "cat": os.path.exists(os.path.join(p, ".cathub")),
+             "blue": os.path.exists(os.path.join(p, ".akulkahub")), "sprite": hub_sprite(p)}
+            for p in hub_paths()]
+
+
 def listing():
     clients = hypr("clients")
     active = (hypr("activewindow") or {}).get("address")
@@ -392,7 +441,7 @@ def listing():
         warn_limits(rows, all(cats) if cats else hub_cat)
     except OSError:
         pass  # предупреждения не должны ломать панель
-    print(json.dumps({"sessions": sessions, "limits": rows, "sprite": sprite(), "ui": ui, "keys": keys,
+    print(json.dumps({"sessions": sessions, "limits": rows, "sprite": sprite(), "hubs": hubs(), "hub": HUB, "ui": ui, "keys": keys,
                       "muted": os.path.exists(MUTE),
                       "bin": os.path.join(HUB, "bin", "kit"),
                       "blue": os.path.exists(os.path.join(HUB, ".akulkahub")),
@@ -432,5 +481,7 @@ if __name__ == "__main__":
             pass
     elif cmd == "focus" and len(sys.argv) > 2 and sys.argv[2].isdigit():
         focus(int(sys.argv[2]))
+    elif cmd == "sprite":
+        print(json.dumps(sprite()))
     elif cmd in ("list", "projects", "today", "mute", "demo"):
         {"list": listing, "projects": projects, "today": today, "mute": mute, "demo": demo}[cmd]()
