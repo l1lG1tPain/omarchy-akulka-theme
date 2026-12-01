@@ -548,7 +548,8 @@ BarWidget {
     }
   }
 
-  PopupCard {
+  // KeyboardPanel берёт клавиатуру при открытии, поэтому меню закрывается по Esc.
+  KeyboardPanel {
     id: popup
     anchorItem: button
     owner: root
@@ -556,376 +557,383 @@ BarWidget {
     open: root.listOpen
     contentWidth: popup.fittedContentWidth(Style.space(460))
     contentHeight: popup.fittedContentHeight(Style.space(620))
+    focusTarget: escCatcher
 
-    Item {
+    PanelKeyCatcher {
+      id: escCatcher
       anchors.fill: parent
+      onCloseRequested: root.close()
 
-      Column {
-        id: top
-        width: parent.width
-        spacing: Style.space(8)
-
-        Item {
-          width: parent.width
-          height: Style.space(70)
-
-          SharkArt {
-            id: mascot
-            px: Style.space(3)
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-          }
-
-          Rectangle {
-            width: Style.space(10)
-            height: width
-            rotation: 45
-            color: bubble.color
-            anchors.horizontalCenter: bubble.left
-            anchors.verticalCenter: bubble.verticalCenter
-          }
-
-          Rectangle {
-            id: bubble
-            anchors.left: mascot.right
-            anchors.leftMargin: Style.space(14)
-            anchors.right: parent.right
-            height: parent.height
-            radius: Style.space(12)
-            color: Qt.tint(Commons.Color.popups.background, Qt.alpha(root.accent, 0.13))
-
-            Small {
-              anchors.fill: parent
-              anchors.margins: Style.space(10)
-              verticalAlignment: Text.AlignVCenter
-              wrapMode: Text.Wrap
-              maximumLineCount: 4
-              text: root.hint || root.notice || root.t((root.isCat ? "cat.say." : "say.") + root.tab)
-            }
-          }
-        }
-
-        Row {
-          id: tabs
-          width: parent.width
-          spacing: Style.space(6)
-          Repeater {
-            model: ["home", "projects"]
-            Card {
-              required property string modelData
-              width: (tabs.width - tabs.spacing) / 2
-              height: Style.space(28)
-              radius: height / 2
-              selected: root.tab === modelData
-              onClicked: { root.tab = modelData; root.notice = ""; pages.contentY = 0 }
-              Label {
-                anchors.centerIn: parent
-                font.bold: parent.selected
-                text: root.t("tab." + parent.modelData)
-                  + (parent.modelData === "projects" && root.behindCount ? "  ↓" + root.behindCount : "")
-              }
-            }
-          }
-        }
-      }
-
-      Column {
-        id: footer
-        anchors.bottom: parent.bottom
-        width: parent.width
-        spacing: Style.space(6)
-
-        Small {
-          width: parent.width
-          opacity: 0.55
-          text: root.keys.hubMenu || root.keys.hubTerm
-            ? "󰌌  " + [root.keys.hubMenu ? root.keys.hubMenu + " " + root.t("keys.menu") : "",
-                       root.keys.hubTerm ? root.keys.hubTerm + " " + root.t("keys.term") : ""].filter(Boolean).join("  ·  ")
-            : "󰌌  " + root.t("keys.none")
-        }
-
-        Row {
-        spacing: Style.space(6)
-        Pill { label: root.t("hub.open"); say: root.t("hub.open.say"); onClicked: root.openHub() }
-        Pill {
-          label: root.fetching === "*" ? root.t("fetch.busy") : "󰓦 " + root.t("fetch.all")
-          say: root.t("fetch.say")
-          onClicked: root.fetch("")
-        }
-        Pill { label: (root.muted ? "󰖁 " : "󰕾 ") + root.t(root.muted ? "sound.off" : "sound.on"); say: root.t("sound.say"); onClicked: root.toggleSound() }
-        }
-      }
-
-      Flickable {
-        id: pages
-        anchors.top: top.bottom
-        anchors.topMargin: Style.space(10)
-        anchors.bottom: footer.top
-        anchors.bottomMargin: Style.space(8)
-        width: parent.width
-        contentHeight: root.tab === "home" ? homePage.implicitHeight : projectsPage.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+      Item {
+        anchors.fill: parent
 
         Column {
-          id: homePage
-          visible: root.tab === "home"
-          width: pages.width
+          id: top
+          width: parent.width
           spacing: Style.space(8)
 
-          Small { visible: !root.loaded; text: root.t("loading"); opacity: 0.6 }
-
-          Header { visible: root.shown("limits"); text: root.t("limits") }
-
-          Small {
-            visible: root.shown("limits") && !root.limits.length
+          Item {
             width: parent.width
-            wrapMode: Text.Wrap
-            opacity: 0.6
-            text: root.t("limits.none")
-          }
+            height: Style.space(70)
 
-          Repeater {
-            model: root.shown("limits") ? root.limits : []
-            Card {
-              id: limit
-              required property var modelData
-              width: homePage.width
-              height: limitBody.implicitHeight + Style.space(16)
-              clickable: false
-              tint: modelData.percent >= 90 ? "#cf5f66" : (modelData.percent >= 70 ? root.amber : root.accent)
-              say: root.t("limit.say." + modelData.label)
-
-              Column {
-                id: limitBody
-                x: Style.space(10)
-                y: Style.space(8)
-                width: parent.width - Style.space(20)
-                spacing: Style.space(5)
-                Item {
-                  width: parent.width
-                  height: limitName.implicitHeight
-                  Label { id: limitName; font.bold: true; text: root.t("limit.title." + limit.modelData.label) }
-                  Label { anchors.right: parent.right; font.bold: true; color: limit.tint; text: limit.modelData.percent + "%" }
-                }
-                Rectangle {
-                  width: parent.width
-                  height: Style.space(5)
-                  radius: height / 2
-                  color: Qt.alpha(limit.tint, 0.18)
-                  Rectangle {
-                    width: parent.width * Math.min(100, limit.modelData.percent) / 100
-                    height: parent.height
-                    radius: height / 2
-                    color: limit.tint
-                  }
-                }
-                Small { width: parent.width; opacity: 0.65; text: root.resetText(limit.modelData) }
-              }
+            SharkArt {
+              id: mascot
+              px: Style.space(3)
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
             }
-          }
 
-          Header { visible: root.shown("sessions") && root.sessions.length > 0; text: root.t("sessions") }
+            Rectangle {
+              width: Style.space(10)
+              height: width
+              rotation: 45
+              color: bubble.color
+              anchors.horizontalCenter: bubble.left
+              anchors.verticalCenter: bubble.verticalCenter
+            }
 
-          Repeater {
-            model: root.shown("sessions") ? root.sessions : []
-            Card {
-              id: row
-              required property var modelData
-              width: homePage.width
-              height: Style.space(30)
-              say: root.t("session.say")
-              onClicked: root.jump(modelData.pid)
-
-              Rectangle {
-                id: dot
-                x: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(8)
-                height: width
-                radius: width / 2
-                color: ({ "waiting": "#cf5f66", "done": "#8cb89e", "working": "#85a9c6", "idle": "#6c6c75" })[row.modelData.state]
-              }
-
-              Label {
-                anchors.left: dot.right
-                anchors.leftMargin: Style.space(8)
-                anchors.right: status.left
-                anchors.rightMargin: Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                text: row.modelData.project
-              }
+            Rectangle {
+              id: bubble
+              anchors.left: mascot.right
+              anchors.leftMargin: Style.space(14)
+              anchors.right: parent.right
+              height: parent.height
+              radius: Style.space(12)
+              color: Qt.tint(Commons.Color.popups.background, Qt.alpha(root.accent, 0.13))
 
               Small {
-                id: status
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.stateNames[row.modelData.state]
-                  + (row.modelData.minutes > 0 ? " · " + row.modelData.minutes + root.t("minutes") : "")
-                opacity: 0.6
-              }
-            }
-          }
-
-          Header { visible: root.shown("recent") && root.recent !== null; text: root.t("recent") }
-
-          Card {
-            visible: root.shown("recent") && root.recent !== null
-            width: parent.width
-            height: hero.implicitHeight + Style.space(24)
-            selected: true
-            clickable: false
-
-            SharkArt { px: Style.space(4); anchors.right: parent.right; anchors.rightMargin: -Style.space(20); anchors.top: parent.top; anchors.topMargin: Style.space(6); opacity: 0.2 }
-
-            Column {
-              id: hero
-              x: Style.space(12)
-              y: Style.space(12)
-              width: parent.width - Style.space(24)
-              spacing: Style.space(6)
-              Label { width: parent.width; font.bold: true; font.pixelSize: Style.font.heading; color: root.accent; text: root.recent ? root.recent.name : "" }
-              Small { width: parent.width; opacity: 0.65; text: root.recent ? root.ago(root.recent.last) + "  ·  " + root.gitLine(root.recent) : "" }
-              Small {
-                width: parent.width
+                anchors.fill: parent
+                anchors.margins: Style.space(10)
+                verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.Wrap
                 maximumLineCount: 4
-                visible: text !== ""
-                text: root.recent ? (root.recent.log || root.recent.commit) : ""
+                text: root.hint || root.notice || root.t((root.isCat ? "cat.say." : "say.") + root.tab)
               }
-              Actions { width: parent.width; project: root.recent || ({}); openLabel: root.t("continue") }
             }
           }
 
           Row {
-            id: stats
-            visible: root.shown("stats") && root.loaded
+            id: tabs
             width: parent.width
-            spacing: Style.space(8)
-            readonly property real cell: (width - spacing * 2) / 3
-            Stat { width: stats.cell; value: root.human(root.todayTokens); label: root.t("stat.today"); say: root.t("stat.tokens.say") }
-            Stat { width: stats.cell; value: root.human(root.weekTokens); label: root.t("stat.week"); say: root.t("stat.tokens.say") }
-            Stat { width: stats.cell; tint: root.behindCount ? root.amber : root.accent; value: String(root.behindCount); label: root.t("stat.behind"); say: root.t("stat.behind.say") }
-          }
-
-          Header { visible: root.shown("chart") && root.loaded; text: root.t("chart") }
-
-          Row {
-            id: chart
-            visible: root.shown("chart") && root.loaded
-            width: parent.width
-            height: Style.space(64)
-            spacing: Style.space(3)
+            spacing: Style.space(6)
             Repeater {
-              model: root.days
-              Item {
-                id: day
-                required property var modelData
-                required property int index
-                width: (chart.width - chart.spacing * 13) / 14
-                height: chart.height
-                Rectangle {
-                  anchors.bottom: parent.bottom
-                  width: parent.width
-                  height: Math.max(2, parent.height * day.modelData.tokens / root.peakTokens)
-                  radius: Style.space(3)
-                  color: Qt.alpha(root.accent, dayHover.hovered ? 1 : (day.index === 13 ? 0.85 : 0.45))
+              model: ["home", "projects"]
+              Card {
+                required property string modelData
+                width: (tabs.width - tabs.spacing) / 2
+                height: Style.space(28)
+                radius: height / 2
+                selected: root.tab === modelData
+                onClicked: { root.tab = modelData; root.notice = ""; pages.contentY = 0 }
+                Label {
+                  anchors.centerIn: parent
+                  font.bold: parent.selected
+                  text: root.t("tab." + parent.modelData)
+                    + (parent.modelData === "projects" && root.behindCount ? "  ↓" + root.behindCount : "")
                 }
-                HoverHandler {
-                  id: dayHover
-                  readonly property string say: day.modelData.date + ": " + root.human(day.modelData.tokens) + " " + root.t("tokens")
-                  onHoveredChanged: {
-                    if (hovered) root.hint = say
-                    else if (root.hint === say) root.hint = ""
-                  }
-                }
-              }
-            }
-          }
-
-          Header { visible: root.shown("today") && (root.today.projects || []).length > 0; text: root.t("today") }
-
-          Repeater {
-            model: root.shown("today") ? (root.today.projects || []) : []
-            Column {
-              id: entry
-              required property var modelData
-              width: homePage.width
-
-              Small {
-                width: parent.width
-                font.bold: true
-                text: entry.modelData.project
-                  + (entry.modelData.tokens ? "  ·  " + entry.modelData.tokens : "")
-                  + (entry.modelData.count ? "  ·  " + root.t("entries") + " " + entry.modelData.count : "")
-              }
-
-              Small {
-                width: parent.width
-                visible: text !== ""
-                text: entry.modelData.last
-                opacity: 0.6
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
               }
             }
           }
         }
 
         Column {
-          id: projectsPage
-          visible: root.tab === "projects"
-          width: pages.width
-          spacing: Style.space(8)
+          id: footer
+          anchors.bottom: parent.bottom
+          width: parent.width
+          spacing: Style.space(6)
 
-          Small { visible: !root.loaded; text: root.t("loading"); opacity: 0.6 }
-          Small { visible: root.loaded && !root.projects.length; width: parent.width; wrapMode: Text.Wrap; text: root.t("empty"); opacity: 0.7 }
+          Small {
+            width: parent.width
+            opacity: 0.55
+            text: root.keys.hubMenu || root.keys.hubTerm
+              ? "󰌌  " + [root.keys.hubMenu ? root.keys.hubMenu + " " + root.t("keys.menu") : "",
+                         root.keys.hubTerm ? root.keys.hubTerm + " " + root.t("keys.term") : ""].filter(Boolean).join("  ·  ")
+              : "󰌌  " + root.t("keys.none")
+          }
 
-          Repeater {
-            model: root.projects
+          Row {
+          spacing: Style.space(6)
+          Pill { label: root.t("hub.open"); say: root.t("hub.open.say"); onClicked: root.openHub() }
+          Pill {
+            label: root.fetching === "*" ? root.t("fetch.busy") : "󰓦 " + root.t("fetch.all")
+            say: root.t("fetch.say")
+            onClicked: root.fetch("")
+          }
+          Pill { label: (root.muted ? "󰖁 " : "󰕾 ") + root.t(root.muted ? "sound.off" : "sound.on"); say: root.t("sound.say"); onClicked: root.toggleSound() }
+          }
+        }
+
+        Flickable {
+          id: pages
+          anchors.top: top.bottom
+          anchors.topMargin: Style.space(10)
+          anchors.bottom: footer.top
+          anchors.bottomMargin: Style.space(8)
+          width: parent.width
+          contentHeight: root.tab === "home" ? homePage.implicitHeight : projectsPage.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+
+          Column {
+            id: homePage
+            visible: root.tab === "home"
+            width: pages.width
+            spacing: Style.space(8)
+
+            Small { visible: !root.loaded; text: root.t("loading"); opacity: 0.6 }
+
+            Header { visible: root.shown("limits"); text: root.t("limits") }
+
+            Small {
+              visible: root.shown("limits") && !root.limits.length
+              width: parent.width
+              wrapMode: Text.Wrap
+              opacity: 0.6
+              text: root.t("limits.none")
+            }
+
+            Repeater {
+              model: root.shown("limits") ? root.limits : []
+              Card {
+                id: limit
+                required property var modelData
+                width: homePage.width
+                height: limitBody.implicitHeight + Style.space(16)
+                clickable: false
+                tint: modelData.percent >= 90 ? "#cf5f66" : (modelData.percent >= 70 ? root.amber : root.accent)
+                say: root.t("limit.say." + modelData.label)
+
+                Column {
+                  id: limitBody
+                  x: Style.space(10)
+                  y: Style.space(8)
+                  width: parent.width - Style.space(20)
+                  spacing: Style.space(5)
+                  Item {
+                    width: parent.width
+                    height: limitName.implicitHeight
+                    Label { id: limitName; font.bold: true; text: root.t("limit.title." + limit.modelData.label) }
+                    Label { anchors.right: parent.right; font.bold: true; color: limit.tint; text: limit.modelData.percent + "%" }
+                  }
+                  Rectangle {
+                    width: parent.width
+                    height: Style.space(5)
+                    radius: height / 2
+                    color: Qt.alpha(limit.tint, 0.18)
+                    Rectangle {
+                      width: parent.width * Math.min(100, limit.modelData.percent) / 100
+                      height: parent.height
+                      radius: height / 2
+                      color: limit.tint
+                    }
+                  }
+                  Small { width: parent.width; opacity: 0.65; text: root.resetText(limit.modelData) }
+                }
+              }
+            }
+
+            Header { visible: root.shown("sessions") && root.sessions.length > 0; text: root.t("sessions") }
+
+            Repeater {
+              model: root.shown("sessions") ? root.sessions : []
+              Card {
+                id: row
+                required property var modelData
+                width: homePage.width
+                height: Style.space(30)
+                say: root.t("session.say")
+                onClicked: root.jump(modelData.pid)
+
+                Rectangle {
+                  id: dot
+                  x: Style.space(10)
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(8)
+                  height: width
+                  radius: width / 2
+                  color: ({ "waiting": "#cf5f66", "done": "#8cb89e", "working": "#85a9c6", "idle": "#6c6c75" })[row.modelData.state]
+                }
+
+                Label {
+                  anchors.left: dot.right
+                  anchors.leftMargin: Style.space(8)
+                  anchors.right: status.left
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: row.modelData.project
+                }
+
+                Small {
+                  id: status
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(10)
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: root.stateNames[row.modelData.state]
+                    + (row.modelData.minutes > 0 ? " · " + row.modelData.minutes + root.t("minutes") : "")
+                  opacity: 0.6
+                }
+              }
+            }
+
+            Header { visible: root.shown("recent") && root.recent !== null; text: root.t("recent") }
+
             Card {
-              id: item
-              required property var modelData
-              readonly property var result: root.fetched[modelData.name]
-              width: projectsPage.width
-              height: body.implicitHeight + Style.space(20)
-              tint: modelData.behind > 0 ? root.amber : root.accent
+              visible: root.shown("recent") && root.recent !== null
+              width: parent.width
+              height: hero.implicitHeight + Style.space(24)
+              selected: true
               clickable: false
-              say: modelData.desc
-              opacity: modelData.path ? 1 : 0.6
+
+              SharkArt { px: Style.space(4); anchors.right: parent.right; anchors.rightMargin: -Style.space(20); anchors.top: parent.top; anchors.topMargin: Style.space(6); opacity: 0.2 }
 
               Column {
-                id: body
-                x: Style.space(10)
-                y: Style.space(10)
-                width: parent.width - Style.space(20)
-                spacing: Style.space(5)
-
-                Item {
+                id: hero
+                x: Style.space(12)
+                y: Style.space(12)
+                width: parent.width - Style.space(24)
+                spacing: Style.space(6)
+                Label { width: parent.width; font.bold: true; font.pixelSize: Style.font.heading; color: root.accent; text: root.recent ? root.recent.name : "" }
+                Small { width: parent.width; opacity: 0.65; text: root.recent ? root.ago(root.recent.last) + "  ·  " + root.gitLine(root.recent) : "" }
+                Small {
                   width: parent.width
-                  height: title.implicitHeight
-                  Label { id: title; anchors.left: parent.left; anchors.right: when.left; anchors.rightMargin: Style.space(8); font.bold: true; text: item.modelData.name }
-                  Small { id: when; anchors.right: parent.right; opacity: 0.55; text: root.ago(item.modelData.last) }
+                  wrapMode: Text.Wrap
+                  maximumLineCount: 4
+                  visible: text !== ""
+                  text: root.recent ? (root.recent.log || root.recent.commit) : ""
                 }
-                Small { width: parent.width; color: item.modelData.behind > 0 ? root.amber : Commons.Color.popups.text; opacity: 0.75; text: root.gitLine(item.modelData) }
+                Actions { width: parent.width; project: root.recent || ({}); openLabel: root.t("continue") }
+              }
+            }
+
+            Row {
+              id: stats
+              visible: root.shown("stats") && root.loaded
+              width: parent.width
+              spacing: Style.space(8)
+              readonly property real cell: (width - spacing * 2) / 3
+              Stat { width: stats.cell; value: root.human(root.todayTokens); label: root.t("stat.today"); say: root.t("stat.tokens.say") }
+              Stat { width: stats.cell; value: root.human(root.weekTokens); label: root.t("stat.week"); say: root.t("stat.tokens.say") }
+              Stat { width: stats.cell; tint: root.behindCount ? root.amber : root.accent; value: String(root.behindCount); label: root.t("stat.behind"); say: root.t("stat.behind.say") }
+            }
+
+            Header { visible: root.shown("chart") && root.loaded; text: root.t("chart") }
+
+            Row {
+              id: chart
+              visible: root.shown("chart") && root.loaded
+              width: parent.width
+              height: Style.space(64)
+              spacing: Style.space(3)
+              Repeater {
+                model: root.days
+                Item {
+                  id: day
+                  required property var modelData
+                  required property int index
+                  width: (chart.width - chart.spacing * 13) / 14
+                  height: chart.height
+                  Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: Math.max(2, parent.height * day.modelData.tokens / root.peakTokens)
+                    radius: Style.space(3)
+                    color: Qt.alpha(root.accent, dayHover.hovered ? 1 : (day.index === 13 ? 0.85 : 0.45))
+                  }
+                  HoverHandler {
+                    id: dayHover
+                    readonly property string say: day.modelData.date + ": " + root.human(day.modelData.tokens) + " " + root.t("tokens")
+                    onHoveredChanged: {
+                      if (hovered) root.hint = say
+                      else if (root.hint === say) root.hint = ""
+                    }
+                  }
+                }
+              }
+            }
+
+            Header { visible: root.shown("today") && (root.today.projects || []).length > 0; text: root.t("today") }
+
+            Repeater {
+              model: root.shown("today") ? (root.today.projects || []) : []
+              Column {
+                id: entry
+                required property var modelData
+                width: homePage.width
+
+                Small {
+                  width: parent.width
+                  font.bold: true
+                  text: entry.modelData.project
+                    + (entry.modelData.tokens ? "  ·  " + entry.modelData.tokens : "")
+                    + (entry.modelData.count ? "  ·  " + root.t("entries") + " " + entry.modelData.count : "")
+                }
+
                 Small {
                   width: parent.width
                   visible: text !== ""
-                  wrapMode: Text.Wrap
-                  maximumLineCount: 2
+                  text: entry.modelData.last
                   opacity: 0.6
-                  text: item.modelData.log || item.modelData.commit
-                }
-                Small {
-                  width: parent.width
-                  visible: item.result !== undefined && !item.result.ok
                   wrapMode: Text.Wrap
                   maximumLineCount: 2
-                  color: "#cf5f66"
-                  text: item.result && !item.result.ok ? root.fetchText(item.result) : ""
                 }
-                Actions { width: parent.width; project: item.modelData }
+              }
+            }
+          }
+
+          Column {
+            id: projectsPage
+            visible: root.tab === "projects"
+            width: pages.width
+            spacing: Style.space(8)
+
+            Small { visible: !root.loaded; text: root.t("loading"); opacity: 0.6 }
+            Small { visible: root.loaded && !root.projects.length; width: parent.width; wrapMode: Text.Wrap; text: root.t("empty"); opacity: 0.7 }
+
+            Repeater {
+              model: root.projects
+              Card {
+                id: item
+                required property var modelData
+                readonly property var result: root.fetched[modelData.name]
+                width: projectsPage.width
+                height: body.implicitHeight + Style.space(20)
+                tint: modelData.behind > 0 ? root.amber : root.accent
+                clickable: false
+                say: modelData.desc
+                opacity: modelData.path ? 1 : 0.6
+
+                Column {
+                  id: body
+                  x: Style.space(10)
+                  y: Style.space(10)
+                  width: parent.width - Style.space(20)
+                  spacing: Style.space(5)
+
+                  Item {
+                    width: parent.width
+                    height: title.implicitHeight
+                    Label { id: title; anchors.left: parent.left; anchors.right: when.left; anchors.rightMargin: Style.space(8); font.bold: true; text: item.modelData.name }
+                    Small { id: when; anchors.right: parent.right; opacity: 0.55; text: root.ago(item.modelData.last) }
+                  }
+                  Small { width: parent.width; color: item.modelData.behind > 0 ? root.amber : Commons.Color.popups.text; opacity: 0.75; text: root.gitLine(item.modelData) }
+                  Small {
+                    width: parent.width
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    opacity: 0.6
+                    text: item.modelData.log || item.modelData.commit
+                  }
+                  Small {
+                    width: parent.width
+                    visible: item.result !== undefined && !item.result.ok
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    color: "#cf5f66"
+                    text: item.result && !item.result.ok ? root.fetchText(item.result) : ""
+                  }
+                  Actions { width: parent.width; project: item.modelData }
+                }
               }
             }
           }

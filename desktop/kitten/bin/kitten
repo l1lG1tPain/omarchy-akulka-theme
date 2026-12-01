@@ -428,6 +428,13 @@ def check():
     if installed("akulka.lock"):
         r = subprocess.run(["omarchy-shell", "lock", "status"], capture_output=True, text=True)
         line('"passwordPam":true' in r.stdout, tr("экран блокировки отвечает", "lock screen responds"))
+    try:
+        bar = open(os.path.join(cfg, "shell.json"), encoding="utf-8").read()
+    except OSError:
+        bar = ""
+    for name in ("akulka.audio", "akulka.power"):
+        if installed(name):
+            line(f'"{name}"' in bar, tr("в панели: ", "in the bar: ") + name)
     reg = registry()
     line(bool(reg["hubs"]), tr("хабов подключено: ", "hubs connected: ") + str(len(reg["hubs"])))
     print(tr("Всё в порядке.", "All good.") if not bad else tr("Проблем: ", "Problems: ") + str(bad))
