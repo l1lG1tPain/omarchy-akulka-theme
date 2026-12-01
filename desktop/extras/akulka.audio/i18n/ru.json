@@ -1,0 +1,11 @@
+{
+  "sounds.header": "Звуки",
+  "sounds.dnd": "Не беспокоить",
+  "sounds.dndOn": "уведомления и звуки молчат",
+  "sounds.dndOff": "уведомления показываются",
+  "sounds.sessions": "Звуки сессий",
+  "sounds.sessionsOn": "бульк и мяу, когда агент закончил",
+  "sounds.sessionsSilent": "включены, но молчат: «Не беспокоить»",
+  "sounds.sessionsOff": "выключены",
+  "sounds.preview": "Прослушать"
+}

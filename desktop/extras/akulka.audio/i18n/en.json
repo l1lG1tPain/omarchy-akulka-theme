@@ -1,0 +1,11 @@
+{
+  "sounds.header": "Sounds",
+  "sounds.dnd": "Do not disturb",
+  "sounds.dndOn": "notifications and sounds are silent",
+  "sounds.dndOff": "notifications are shown",
+  "sounds.sessions": "Session sounds",
+  "sounds.sessionsOn": "a blub or a meow when an agent is done",
+  "sounds.sessionsSilent": "on, but silent: Do not disturb",
+  "sounds.sessionsOff": "off",
+  "sounds.preview": "Listen"
+}

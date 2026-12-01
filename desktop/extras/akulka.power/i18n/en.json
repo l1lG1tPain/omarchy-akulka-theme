@@ -1,0 +1,7 @@
+{
+  "session.header": "Session",
+  "session.logout": "Log out",
+  "session.reboot": "Reboot",
+  "session.shutdown": "Shut down",
+  "session.confirm": "Sure? Again"
+}

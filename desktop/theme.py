@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Тема akulka целиком: цвета и обои, акула и Кэт, клавиши, «Скопировать как путь»,
-кнопка меню, «О системе», экран блокировки и первый хаб.
+кнопка меню, «О системе», экран блокировки, меню звука и батареи, первый хаб.
 install.sh [--yes] — поставить или обновить · install.sh remove — убрать добавленное."""
 import hashlib, json, os, re, shutil, subprocess, sys, time
 
@@ -20,6 +20,8 @@ MENU = os.path.join(HOME, ".config/omarchy/extensions/omarchy-menu.jsonc")
 HOOK = os.path.join(HOME, ".config/omarchy/hooks/post-boot.d/20-akulka-about.sh")
 LOGO = "akulka.logo"
 LOCK = "akulka.lock"
+# клоны штатных меню: (свой id, штатный id, папка штатного в plugins/panels)
+PANELS = (("akulka.audio", "omarchy.audio", "audio"), ("akulka.power", "omarchy.power", "power"))
 OURS, ORIG = "// akulka-about", "// akulka-orig: "
 
 
@@ -149,18 +151,48 @@ def about():
     say(menu(True), tr("«О системе» с акулой", "shark About screen"))
 
 
-def lock_matches():
-    """Экран блокировки ставится, только если штатный совпадает с тем, из которого сделана копия."""
+def same_stock(base_json, folder):
+    """Копия ставится, только если штатный совпадает с тем, из которого она сделана."""
     try:
-        with open(os.path.join(EXTRAS, "lock-base.json"), encoding="utf-8") as f:
+        with open(os.path.join(EXTRAS, base_json), encoding="utf-8") as f:
             wanted = json.load(f)
         for name, digest in wanted.items():
-            with open(os.path.join(stock(), "plugins/lock", name), "rb") as f:
+            with open(os.path.join(stock(), "plugins", folder, name), "rb") as f:
                 if hashlib.sha256(f.read()).hexdigest() != digest:
                     return False
         return bool(wanted)
     except (OSError, ValueError, AttributeError):
         return False
+
+
+def lock_matches():
+    return same_stock("lock-base.json", "lock")
+
+
+def drop_panel(pid, stock_id):
+    """Вернуть штатное меню в панель и убрать копию (с резервной копией)."""
+    swap(pid, stock_id)
+    keep(os.path.join(PLUGINS, pid))
+    shutil.rmtree(os.path.join(PLUGINS, pid))
+
+
+def panels():
+    """Меню звука и батареи: копии штатных с «Не беспокоить», звуками и кнопками питания."""
+    for pid, stock_id, folder in PANELS:
+        if os.path.exists(os.path.join(PLUGINS, pid)) and not ours(pid):
+            say(False, tr(f"{pid} уже есть — не трогаю", f"{pid} already exists, left as is"))
+            continue
+        if not same_stock(f"{pid}-base.json", "panels/" + folder):
+            if ours(pid):
+                drop_panel(pid, stock_id)  # копия устарела: вернуть штатное
+            say(False, tr(f"{pid} пропущен: эта версия Omarchy отличается, остаётся штатное меню",
+                          f"{pid} skipped: this Omarchy version differs, the stock menu stays"))
+            continue
+        plugin(pid, "extras")
+        run("omarchy-shell", "shell", "rescanPlugins")
+        time.sleep(1)
+        say(swap(stock_id, pid), tr("меню звука: «Не беспокоить» и звуки сессий", "sound menu: Do not disturb and session sounds")
+            if folder == "audio" else tr("меню батареи: выйти, перезагрузить, выключить", "battery menu: log out, reboot, shut down"))
 
 
 def lock_answers():
@@ -247,6 +279,7 @@ def install(yes):
   • сочетания Super+Alt+H и Super+Alt+C, «Скопировать как путь»
   • кнопка меню с акулой и «О системе»
   • экран блокировки (заменяет штатный)
+  • меню звука с «Не беспокоить» и звуками, меню батареи с кнопками выхода, перезагрузки и выключения
   • первый хаб ~/AkulkaHub, если хабов нет (добавит команду akulkahub и скиллы в ~/.claude)
   • экран входа с выбором пользователя (отдельный вопрос, нужен пароль администратора)
 Прежние файлы копируются в ~/.local/state/akulka-kit/bak/. Убрать: install.sh remove.""",
@@ -256,6 +289,7 @@ def install(yes):
   • Super+Alt+H and Super+Alt+C shortcuts, Copy as Path
   • shark menu button and About screen
   • lock screen (replaces the stock one)
+  • sound menu with Do not disturb and sounds, battery menu with log out, reboot and shut down
   • a first hub in ~/AkulkaHub if there is none (adds the akulkahub command and skills to ~/.claude)
   • a login screen with a user picker (asked separately, needs the admin password)
 Previous files are copied to ~/.local/state/akulka-kit/bak/. Undo: install.sh remove."""))
@@ -266,6 +300,7 @@ Previous files are copied to ~/.local/state/akulka-kit/bak/. Undo: install.sh re
     logo()
     about()
     lock()
+    panels()
     first_hub()
     boot()
     greeter()
@@ -274,6 +309,10 @@ Previous files are copied to ~/.local/state/akulka-kit/bak/. Undo: install.sh re
 
 
 def remove():
+    for pid, stock_id, _ in PANELS:
+        if ours(pid):
+            drop_panel(pid, stock_id)
+            say(True, tr("штатное меню ", "stock menu ") + stock_id)
     if ours(LOCK):
         run("omarchy", "plugin", "disable", LOCK)  # Omarchy возвращает штатный экран
         if not lock_answers():
