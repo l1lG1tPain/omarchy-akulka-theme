@@ -1,0 +1,35 @@
+# akulka — штормовое небо, бордовый плащ, закат над замком
+mode = "dark"
+
+accent = "#c9646a"
+selection = "#4a2a30"
+muted = "#6c6c75"
+
+background = "#17161b"
+dark_background = "#121115"
+darker_background = "#0d0c10"
+lighter_background = "#2a282f"
+
+foreground = "#e4d9d3"
+dark_foreground = "#857d83"
+light_foreground = "#c8bcb8"
+bright_foreground = "#f8ece2"
+
+red = "#cf5f66"
+yellow = "#e6c08a"
+orange = "#df9a74"
+green = "#8cb89e"
+cyan = "#85b0b6"
+blue = "#8aa5c4"
+magenta = "#d98ba6"
+brown = "#8f6e64"
+
+bright_red = "#e57980"
+bright_yellow = "#f6d8a8"
+bright_green = "#a9d2b9"
+bright_cyan = "#a3cbd0"
+bright_blue = "#a9c2de"
+bright_magenta = "#f0a6c0"
+
+hyprland_active_border = "rgba(9b3d46ee) rgba(e8a983ee) 45deg"
+hyprland_inactive_border = "rgba(514e50aa)"

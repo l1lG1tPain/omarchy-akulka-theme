@@ -1,0 +1,8 @@
+#!/bin/bash
+# «О системе» с синей акулой. Всё рисует штатный omarchy-launch-about (с бликом и
+# автоподбором окна); здесь только перекрашивается «зелёный» этого окна терминала.
+if [[ ${1:-} == --render ]]; then
+  printf '\e]4;2;#85a9c6\e\\'
+  exec omarchy-launch-about --render
+fi
+exec omarchy-launch-or-focus-tui --app-id=org.omarchy.about "$(realpath "$0")" --render

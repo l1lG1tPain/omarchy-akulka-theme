@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "akulka.kitten",
+  "name": "Kitten",
+  "version": "1.0.0",
+  "author": "akulka",
+  "description": "System setup and project hubs",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Kitten.qml"
+  },
+  "barWidget": {
+    "displayName": "Kitten",
+    "description": "System setup and project hubs",
+    "category": "System",
+    "allowMultiple": false
+  }
+}

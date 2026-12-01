@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "akulka.kit",
+  "name": "Kit shark",
+  "version": "1.0.0",
+  "author": "akulka",
+  "description": "Pixel shark that launches kit and tracks its sessions",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "KitShark.qml" },
+  "barWidget": {
+    "displayName": "Kit shark",
+    "description": "Pixel shark that launches kit and tracks its sessions",
+    "category": "System",
+    "allowMultiple": false
+  }
+}

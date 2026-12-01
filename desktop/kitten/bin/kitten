@@ -1,0 +1,529 @@
+#!/usr/bin/env python3
+"""kitten — котёнок: настройка системы и управление хабами. kitten help — команды."""
+import json, os, re, shutil, subprocess, sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+REG = os.path.expanduser("~/.config/akulka/hubs.json")
+HOME = os.path.expanduser("~")
+NAME = re.compile(r"^[\w-]{1,40}$")
+sys.path.append(os.path.join(HERE, "scripts"))
+import greeter
+import prefs
+import repos
+import users
+
+HELP = """kitten                    агент настройки системы
+kitten hubs               список хабов (● — главный, его показывает акула)
+kitten new [папка]        создать свой AkulkaHub  (--no-setup — только файлы)
+kitten new --cat [папка]  то же с котёнком: CatHub
+kitten layout [режим]     раскладка окон стола: dwindle | scrolling | floating
+kitten guide [тема]       как работать с хабом и личными данными
+kitten ask <тема>         агент объяснит тему
+kitten add <папка> [имя]  подключить существующий хаб
+kitten use <имя>          сделать хаб главным
+kitten hub <имя> [...]    команда хаба, например: kitten hub kit check
+kitten repos              проекты хаба: папки, ветки, есть ли обновления
+kitten fetch [проект]     узнать об обновлениях (без имени — по всем)
+kitten open <проект>      сессия агента в проекте
+kitten accounts           аккаунты GitHub (необязательно)
+kitten account add        подключить ещё один аккаунт
+kitten account use <логин>             сделать активным в gh
+kitten account bind <проект> <логин|-> каким аккаунтом делать fetch
+kitten keys [remove]      назначить или убрать сочетания клавиш
+kitten show|hide <что>    что показывать в виджетах (kitten ui — список)
+kitten users              пользователи системы
+kitten user add           создать пользователя (нужен sudo)
+kitten user switch        выйти и выбрать пользователя на экране входа
+kitten user setup <имя>   отдать тему и виджеты (нужен sudo)
+kitten user remove [имя]  удалить пользователя с его файлами (нужен sudo)
+kitten greeter [test|install|remove]   экран входа с выбором пользователя
+kitten sounds             прослушать звуки сессий
+kitten package [папка]    собрать репозиторий темы со всем сразу
+kitten check              проверить тему, виджеты и настройки
+kitten template           пересобрать шаблон AkulkaHub из ~/kit"""
+
+
+HELP_EN = """kitten                    system setup agent
+kitten guide [topic]      how hubs and private data work
+kitten ask <topic>        let the agent explain a topic
+kitten hubs               list hubs (● is the main one, opened by the bar icon)
+kitten new [folder]       create your own AkulkaHub  (--no-setup: files only)
+kitten new --cat [folder] the same with a kitten: CatHub
+kitten layout [mode]      workspace layout: dwindle | scrolling | floating
+kitten add <folder> [name] connect an existing hub
+kitten use <name>         make a hub the main one
+kitten hub <name> [...]   run a hub command, e.g. kitten hub kit check
+kitten repos              hub projects: folders, branches, pending updates
+kitten fetch [project]    look for updates (no name: all projects)
+kitten open <project>     agent session in a project
+kitten accounts           GitHub accounts (optional)
+kitten account add        connect another account
+kitten account use <login>             make it active in gh
+kitten account bind <project> <login|-> which account fetch uses
+kitten keys [remove]      add or remove keyboard shortcuts
+kitten show|hide <item>   what the widgets show (kitten ui lists items)
+kitten users              system users
+kitten user add           create a user (needs sudo)
+kitten user switch        log out and pick a user on the login screen
+kitten user setup <name>  hand over theme and widgets (sudo)
+kitten user remove [name] delete a user and their files (needs sudo)
+kitten greeter [test|install|remove]   login screen with a user picker
+kitten sounds             play the session sounds
+kitten package [folder]   build the all-in-one theme repository
+kitten check              check theme, widgets and settings
+kitten template           rebuild the AkulkaHub template from ~/kit"""
+
+
+def lang():
+    """ru, если в Omarchy выбран русский; иначе en."""
+    try:
+        with open(os.path.join(HOME, ".config/omarchy/language"), encoding="utf-8") as f:
+            return "ru" if f.read().strip().startswith("ru") else "en"
+    except OSError:
+        return "en"
+
+
+def tr(ru, en):
+    return ru if lang() == "ru" else en
+
+
+def guide():
+    with open(os.path.join(HERE, "guide", f"{lang()}.json"), encoding="utf-8") as f:
+        return json.load(f)["sections"]
+
+
+def ask(topic):
+    section = next((s for s in guide() if s["id"] == topic), None) or die(tr("нет такой темы", "no such topic"))
+    agent(tr(f"Объясни мне простыми словами тему «{section['title']}». Опирайся на guide/ru.json и проверь факты "
+             "в коде хаба. Сначала коротко главное, потом спроси, что разобрать на моём примере.",
+             f"Explain the topic \"{section['title']}\" in plain English. Base it on guide/en.json and verify facts "
+             "in the hub code. Give the essentials first, then ask what to walk through with my own case."))
+
+
+def die(msg):
+    sys.exit(f"✖ {msg}")
+
+
+def is_hub(path):
+    return os.path.isfile(os.path.join(path, "bin", "kit")) and os.path.isdir(os.path.join(path, "projects"))
+
+
+def registry():
+    try:
+        j = json.load(open(REG, encoding="utf-8"))
+    except (OSError, ValueError):
+        j = {}
+    hubs = [h for h in j.get("hubs", []) if NAME.match(h.get("name", "")) and is_hub(h.get("path", ""))]
+    own = os.path.join(HOME, "kit")
+    if is_hub(own) and not any(h["path"] == own for h in hubs):
+        hubs.insert(0, {"name": "kit", "path": own})
+    active = j.get("active")
+    if not any(h["path"] == active for h in hubs):
+        active = hubs[0]["path"] if hubs else ""
+    return {"active": active, "hubs": hubs}
+
+
+def save(reg):
+    os.makedirs(os.path.dirname(REG), exist_ok=True)
+    with open(REG + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(reg, f, ensure_ascii=False, indent=2)
+    os.replace(REG + ".tmp", REG)
+
+
+def find(reg, name):
+    return next((h for h in reg["hubs"] if h["name"] == name), None) or die(f"нет хаба «{name}» (kitten hubs)")
+
+
+def add(path, name=None):
+    path = os.path.abspath(os.path.expanduser(path))
+    if not is_hub(path):
+        die(f"{path} не похож на хаб")
+    reg = registry()
+    if not any(h["path"] == path for h in reg["hubs"]):
+        base = re.sub(r"[^\w-]", "-", name or os.path.basename(path))[:36] or "hub"
+        name, n = base, 2
+        while any(h["name"] == name for h in reg["hubs"]):
+            name, n = f"{base}-{n}", n + 1
+        reg["hubs"].append({"name": name, "path": path})
+    reg["active"] = reg["active"] or path
+    save(reg)
+
+
+def new(args):
+    setup = "--no-setup" not in args
+    cat = "--cat" in args
+    args = [a for a in args if a not in ("--no-setup", "--cat")]
+    title = "CatHub" if cat else "AkulkaHub"
+    default = os.path.join(HOME, title)
+    question = tr("Папка нового хаба", "Folder for the new hub")
+    path = args[0] if args else (input(f"{question} [Enter = {default}]: ").strip() or default)
+    path = os.path.abspath(os.path.expanduser(path))
+    template = os.path.join(HERE, "template")
+    if not is_hub(template):
+        die("нет шаблона: kitten template")
+    if os.path.exists(path) and (not os.path.isdir(path) or os.listdir(path)):
+        die(tr(f"{path} уже занята — выбери пустую папку", f"{path} is not empty — choose an empty folder"))
+    shutil.copytree(template, path, dirs_exist_ok=True)
+    if cat:
+        sys.path.insert(0, os.path.join(HERE, "scripts"))
+        from catify import catify
+        catify(path)
+    subprocess.run(["git", "-C", path, "init", "-q"], check=True)
+    os.makedirs(os.path.join(path, ".kit"), exist_ok=True)
+    if os.path.isdir(os.path.join(HOME, ".config/omarchy/plugins/akulka.kit")):
+        open(os.path.join(path, ".kit", "external-notify"), "w").close()  # уведомляет акула в панели
+    if setup:
+        subprocess.run([os.path.join(path, "bin", "kit"), "setup"], check=True)
+    add(path, os.path.basename(path))
+    print("✔ " + tr(f"{title} создан: {path}", f"{title} created: {path}"))
+
+
+def layout(mode=None):
+    """Раскладка активного стола — то же, что Super+L в Omarchy, но сразу в нужный режим."""
+    current = subprocess.run(["omarchy-hyprland-workspace-layout-current"], capture_output=True, text=True).stdout.strip()
+    if mode is None:
+        return print(current)
+    if mode not in ("dwindle", "scrolling", "floating"):
+        die("режим: dwindle | scrolling | floating")
+    ws = json.loads(subprocess.run(["hyprctl", "activeworkspace", "-j"], capture_output=True, text=True).stdout)["id"]
+    if ws < 1:
+        die("на этом столе раскладку не сменить")
+    apply = f'o.workspace_mode({{ workspace = "{ws}", mode = "{mode}" }})'
+    if subprocess.run(["hyprctl", "eval", apply], capture_output=True).returncode:
+        die("не применилось: перезагрузи конфиг Hyprland")
+    state = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state")
+    saved = os.path.join(state, "omarchy/workspace-layouts", f"{ws}.lua")
+    default = subprocess.run(["omarchy-hyprland-workspace-layout-default"], capture_output=True, text=True).stdout.strip()
+    if mode == default:
+        if os.path.exists(saved):
+            os.remove(saved)
+    else:
+        os.makedirs(os.path.dirname(saved), exist_ok=True)
+        with open(saved, "w", encoding="utf-8") as f:
+            f.write(apply + "\n")
+    for target in ("omarchy.workspaces", "omarchy.dock"):
+        subprocess.run(["omarchy-shell", "-q", target, "refresh"], capture_output=True)
+    if mode == "floating":  # заголовкам плавающих окон нужен плагин, он грузится с конфигом
+        r = subprocess.run(["hyprctl", "plugin", "list", "-j"], capture_output=True, text=True)
+        if '"hyprbars"' not in r.stdout:
+            subprocess.run(["omarchy-restart-hyprctl"], capture_output=True)
+
+
+def current_hub():
+    """Хаб текущей сессии, иначе главный."""
+    own = os.environ.get("KIT_HOME", "")
+    if own and is_hub(own):
+        return own
+    return registry()["active"] or die(tr("нет ни одного хаба (kitten new)", "no hubs yet (kitten new)"))
+
+
+def row(hub, name):
+    found = next((r for r in repos.locate(hub) if r[0] == name), None)
+    return found or die(tr(f"в хабе нет проекта «{name}»", f"no project \"{name}\" in the hub"))
+
+
+def dashboard(as_json):
+    hub = current_hub()
+    items = repos.projects(hub)
+    if as_json:
+        return print(json.dumps({"hub": hub, "projects": items, "days": repos.activity(),
+                                 "accounts": repos.accounts()}, ensure_ascii=False))
+    for p in items:
+        if not p["path"]:
+            state = tr("папка не найдена", "folder not found")
+        elif not p["git"]:
+            state = tr("не git", "not a git repo")
+        else:
+            state = f"{p['branch']}  ↑{p['ahead']} ↓{p['behind']}  " + tr("изменений: ", "changes: ") + str(p["dirty"])
+            if not p["upstream"]:
+                state += tr("  (ветка ни за чем не следит)", "  (no upstream branch)")
+        who = f"  [{p['account']}]" if p["account"] else ""
+        print(f"  {p['name']:<20} {state}{who}\n  {'':<20} {p['path'].replace(HOME, '~')}")
+
+
+FETCH_ERRORS = {
+    "no-repo": ("папка не найдена или это не git", "folder is missing or not a git repo"),
+    "no-remote": ("у репозитория нет удалённого адреса", "the repo has no remote"),
+    "no-account": ("gh не отдал вход для этого аккаунта", "gh has no login for this account"),
+    "network": ("нет связи с сервером", "cannot reach the server"),
+    "auth": ("нет доступа: проверь аккаунт или ключ", "no access: check the account or key"),
+    "error": ("git вернул ошибку", "git returned an error"),
+}
+
+
+def fetch(name, as_json):
+    hub = current_hub()
+    rows = [row(hub, name)] if name else [r for r in repos.locate(hub) if r[3]]
+
+    def one(r):
+        ok, code, detail = repos.fetch(r[3])
+        st = repos.status(r[3]) if ok else {}
+        return {"name": r[0], "ok": ok, "code": code, "detail": detail, "behind": st.get("behind", 0),
+                "upstream": bool(st.get("upstream"))}
+
+    with repos.ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(one, rows))
+    if as_json:
+        print(json.dumps(results, ensure_ascii=False))
+    else:
+        for x in results:
+            if not x["ok"]:
+                text = tr(*FETCH_ERRORS[x["code"]]) + (f": {x['detail']}" if x["detail"] else "")
+            elif not x["upstream"]:
+                text = tr("проверено; ветка ни за чем не следит", "fetched; branch has no upstream")
+            elif x["behind"]:
+                text = tr("есть новые коммиты: ", "new commits: ") + str(x["behind"])
+            else:
+                text = tr("новых коммитов нет", "no new commits")
+            print(f"  {'✔' if x['ok'] else '✖'} {x['name']:<20} {text}")
+    return any(not x["ok"] for x in results)
+
+
+def open_project(name):
+    hub = current_hub()
+    path = row(hub, name)[3]
+    local = os.path.join(hub, ".kit", "local.json")
+    known = repos.read_json(local, {})
+    if path and not os.path.isdir(str(known.get(name) or "")):
+        known[name] = path  # найденную папку запоминаем, чтобы хаб не спрашивал
+        repos.write_json(local, known)
+    exe = os.path.join(hub, "bin", "kit")
+    os.execv(exe, [exe, "work", name])
+
+
+def account(args):
+    state = repos.accounts()
+    if args[:1] != ["--json"] and args and not state["gh"]:
+        die(tr("нужен GitHub CLI: omarchy pkg add github-cli", "GitHub CLI is required: omarchy pkg add github-cli"))
+    logins = [a["login"] for a in state["accounts"]]
+    if not args or args == ["--json"]:
+        if args:
+            return print(json.dumps(state, ensure_ascii=False))
+        for a in state["accounts"]:
+            print(f"  {'●' if a['active'] else '○'} {a['login']}" + ("" if a["ok"] else tr("  (вход не работает)", "  (login broken)")))
+        if not logins:
+            print(tr("Аккаунты не подключены: kitten account add", "No accounts connected: kitten account add"))
+    elif args == ["add"]:
+        print(tr("Вход проходит в браузере. Проверь, что там открыт нужный аккаунт.\n"
+                 "Новый аккаунт станет активным; вернуть прежний: kitten account use <логин>.",
+                 "Sign-in happens in the browser. Make sure the right account is open there.\n"
+                 "The new account becomes active; switch back with: kitten account use <login>."))
+        sys.exit(subprocess.call(["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"]))
+    elif args[0] == "use" and len(args) == 2:
+        if args[1] not in logins:
+            die(tr("такой аккаунт не подключён", "this account is not connected"))
+        sys.exit(subprocess.call(["gh", "auth", "switch", "--hostname", "github.com", "--user", args[1]]))
+    elif args[0] == "bind" and len(args) == 3:
+        path = row(current_hub(), args[1])[3] or die(tr("папка проекта не найдена", "project folder not found"))
+        login = "" if args[2] == "-" else args[2]
+        if login and login not in logins:
+            die(tr("такой аккаунт не подключён", "this account is not connected"))
+        repos.bind(path, login)
+        if login and not repos.origin(path).startswith("https://github.com/"):
+            print(tr("Внимание: адрес репозитория не https://github.com — fetch пойдёт по SSH-ключу, выбор аккаунта не действует.",
+                     "Note: the remote is not https://github.com, so fetch uses your SSH key and the account choice has no effect."))
+    else:
+        die("kitten account [add | use <login> | bind <project> <login|->]")
+
+
+def launch(what):
+    """Новое окно терминала с агентом — для сочетаний клавиш."""
+    if what == "hub":
+        args = ["--app-id=org.omarchy.kit", os.path.join(current_hub(), "bin", "kit")]
+    elif what == "cat":
+        args = ["--app-id=org.omarchy.kitten", os.path.realpath(__file__)]
+    else:
+        die("kitten launch hub | cat")
+    os.execvp("omarchy-launch-tui", ["omarchy-launch-tui", *args])
+
+
+def keys(args):
+    if args == ["remove"]:
+        if not prefs.remove_keys():
+            die(tr("конфиг Hyprland не принял изменение, оставил как было", "Hyprland rejected the change, kept as before"))
+        return print(tr("Сочетания убраны.", "Shortcuts removed."))
+    if args:
+        die("kitten keys [remove]")
+    chosen, busy, error = prefs.install_keys(lang() == "ru")
+    if error:
+        die({"no-config": tr("нет ~/.config/hypr/bindings.lua", "~/.config/hypr/bindings.lua is missing"),
+             "no-hyprland": tr("Hyprland не отвечает", "Hyprland is not responding"),
+             "config-error": tr("конфиг с сочетаниями дал ошибку, вернул прежний", "config error, restored the previous file")}[error])
+    names = {a[0]: tr(a[4], a[5]) for a in prefs.ACTIONS}
+    for name, label in chosen.items():
+        print(f"  ✔ {label:<20} {names[name]}")
+    for label in busy:
+        print(f"  ▲ {label:<20} " + tr("уже занято, не трогаю", "already in use, left as is"))
+
+
+def user(args):
+    if not args or args == ["--json"]:
+        now = users.state()
+        if args:
+            return print(json.dumps(now, ensure_ascii=False))
+        for u in now["users"]:
+            print(f"  {'●' if u['current'] else '○'} {u['name']}")
+    elif args == ["add"]:
+        sys.exit(users.add(tr))
+    elif args == ["switch"]:
+        sys.exit(users.switch(tr))
+    elif args[0] == "setup" and len(args) == 2:
+        sys.exit(users.setup(tr, args[1]))
+    elif args[0] == "remove" and len(args) <= 2:
+        sys.exit(users.remove(tr, *args[1:]))
+    else:
+        die("kitten user [add | switch | setup <name> | remove]")
+
+
+def screen(args):
+    if not args:
+        print(tr("экран выбора пользователя: ", "user picker screen: ") +
+              (tr("стоит", "installed") if greeter.current() else
+               tr("стоит старая версия", "outdated") if greeter.installed() else tr("не стоит", "not installed")))
+    elif args == ["test"]:
+        sys.exit(greeter.test(tr))
+    elif args == ["install"]:
+        sys.exit(greeter.install(tr))
+    elif args == ["remove"]:
+        sys.exit(greeter.remove(tr))
+    else:
+        die("kitten greeter [test | install | remove]")
+
+
+def sounds():
+    script = os.path.join(HOME, ".config/omarchy/plugins/akulka.kit/bin/akulka_sessions.py")
+    if not os.path.isfile(script):
+        die(tr("нет виджета акулы", "the shark widget is not installed"))
+    sys.exit(subprocess.call([sys.executable, script, "demo"]))
+
+
+def check():
+    bad = 0
+
+    def line(ok, text):
+        nonlocal bad
+        bad += not ok
+        print(f"  {'✔' if ok else '✖'} {text}")
+
+    cfg = os.path.join(HOME, ".config/omarchy")
+    installed = lambda name: os.path.isdir(os.path.join(cfg, "plugins", name))
+    for plugin in sorted(os.listdir(os.path.join(cfg, "plugins"))):
+        if plugin.startswith("akulka."):
+            r = subprocess.run(["omarchy", "plugin", "validate", os.path.join(cfg, "plugins", plugin)], capture_output=True)
+            line(r.returncode == 0, tr("виджет ", "widget ") + plugin)
+    # тема, логотип и «Скопировать как путь» есть только там, где их настраивали
+    extras = (".config/omarchy/themes/akulka/colors.toml", ".config/omarchy/branding/about.txt",
+              ".config/omarchy/plugins/akulka.logo/bin/akulka-about", ".local/share/nautilus-python/extensions/copy_path.py")
+    wanted = extras if installed("akulka.logo") else (extras[-1:] if installed("akulka.kitten") else ())
+    for rel in wanted:
+        line(os.path.isfile(os.path.join(HOME, rel)), "~/" + rel)
+    try:
+        hooks = open(os.path.join(HOME, ".claude/settings.json"), encoding="utf-8").read()
+    except OSError:
+        hooks = ""
+    line("akulka_sessions.py" in hooks, tr("хуки сессий в ", "session hooks in ") + "~/.claude/settings.json")
+    r = subprocess.run(["hyprctl", "configerrors"], capture_output=True, text=True)
+    line(r.returncode == 0 and not r.stdout.strip(), tr("конфиг Hyprland без ошибок", "Hyprland config has no errors"))
+    if installed("akulka.lock"):
+        r = subprocess.run(["omarchy-shell", "lock", "status"], capture_output=True, text=True)
+        line('"passwordPam":true' in r.stdout, tr("экран блокировки отвечает", "lock screen responds"))
+    reg = registry()
+    line(bool(reg["hubs"]), tr("хабов подключено: ", "hubs connected: ") + str(len(reg["hubs"])))
+    print(tr("Всё в порядке.", "All good.") if not bad else tr("Проблем: ", "Problems: ") + str(bad))
+    return bad
+
+
+def agent(prompt=""):
+    claude = shutil.which("claude") or die("claude не найден в PATH")
+    args = [claude]
+    for h in registry()["hubs"]:
+        args += ["--add-dir", h["path"]]
+    os.chdir(HERE)
+    if prompt:
+        args += ["--", prompt]
+    os.execv(claude, args)
+
+
+def main(a):
+    cmd, rest = (a[0], a[1:]) if a else ("", [])
+    if cmd == "":
+        agent()
+    elif cmd == "hubs":
+        reg = registry()
+        for h in reg["hubs"]:
+            print(f"  {'●' if h['path'] == reg['active'] else '○'} {h['name']:<20} {h['path']}")
+    elif cmd == "json":
+        reg = registry()
+        for h in reg["hubs"]:
+            h["cat"] = os.path.exists(os.path.join(h["path"], ".cathub"))
+        print(json.dumps(reg, ensure_ascii=False))
+    elif cmd == "guide":
+        if "--json" in rest:
+            return print(json.dumps(guide(), ensure_ascii=False))
+        for s in guide():
+            if not rest or s["id"] in rest:
+                print(f"\n{s['title']}  [{s['id']}]")
+                for point in s["points"]:
+                    print(f"  • {point}")
+    elif cmd == "ask" and rest:
+        ask(rest[0])
+    elif cmd == "new":
+        new(rest)
+    elif cmd == "layout":
+        layout(*rest[:1])
+    elif cmd == "add" and rest:
+        add(*rest[:2])
+    elif cmd == "use" and rest:
+        reg = registry()
+        reg["active"] = find(reg, rest[0])["path"]
+        save(reg)
+    elif cmd == "hub" and rest:
+        exe = os.path.join(find(registry(), rest[0])["path"], "bin", "kit")
+        os.execv(exe, [exe, *rest[1:]])
+    elif cmd == "repos":
+        dashboard("--json" in rest)
+    elif cmd == "fetch":
+        names = [a for a in rest if a != "--json"]
+        sys.exit(1 if fetch(names[0] if names else "", "--json" in rest) and "--json" not in rest else 0)
+    elif cmd == "open" and rest:
+        open_project(rest[0])
+    elif cmd in ("account", "accounts"):
+        account(rest)
+    elif cmd == "launch" and rest:
+        launch(rest[0])
+    elif cmd == "keys":
+        keys(rest)
+    elif cmd == "ui":
+        if "--json" in rest:
+            return print(json.dumps({"ui": prefs.ui(), "keys": prefs.keys()}))
+        for key, on in prefs.ui().items():
+            print(f"  {'✔' if on else '○'} {key}")
+    elif cmd in ("show", "hide", "toggle") and rest:
+        if rest[0] not in prefs.DEFAULTS:
+            die(tr("нет такого пункта: kitten ui", "no such item: kitten ui"))
+        prefs.set_ui(rest[0], {"show": True, "hide": False}.get(cmd, not prefs.ui()[rest[0]]))
+    elif cmd in ("user", "users"):
+        user(rest)
+    elif cmd == "greeter":
+        screen(rest)
+    elif cmd == "sounds":
+        sounds()
+    elif cmd == "package":
+        script = os.path.join(HERE, "scripts", "package.py")
+        if not os.path.isfile(script):
+            die(tr("пакет темы собирает только её автор", "only the theme author builds the package"))
+        sys.exit(subprocess.call([sys.executable, script, *rest]))
+    elif cmd == "check":
+        sys.exit(1 if check() else 0)
+    elif cmd == "template":
+        if not os.path.isfile(os.path.join(HERE, "scripts", "build_template.py")):
+            die(tr("шаблон обновляется командой widgets из хаба", "the template is updated by the hub widgets command"))
+        sys.exit(subprocess.call([sys.executable, os.path.join(HERE, "scripts", "build_template.py")]))
+    else:
+        print(HELP if lang() == "ru" else HELP_EN)
+        sys.exit(0 if cmd in ("help", "-h", "--help") else 1)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

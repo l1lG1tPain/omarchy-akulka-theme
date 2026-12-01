@@ -1,0 +1,157 @@
+{
+ "sections": [
+  {
+   "id": "who",
+   "title": "Who is who",
+   "summary": "The shark runs projects, Cat sets up the system",
+   "points": [
+    "Cat is an interactive helper: it configures Omarchy and creates hubs.",
+    "The shark in the bar opens your main hub and shows what the agents are doing.",
+    "The number next to the shark is how many sessions are running. Red: waiting for you, green: finished."
+   ]
+  },
+  {
+   "id": "hubs",
+   "title": "What a hub is for",
+   "summary": "Project memory that saves tokens",
+   "points": [
+    "A hub is one folder with memory, logs, rules and skills for all your projects.",
+    "The agent does not relearn a project: it reads a short memory file and the latest log lines.",
+    "Rules are built in: commit and push only when asked, checks before pushing the hub.",
+    "AkulkaHub and CatHub are the same apart from the mascot. Nobody else's projects are inside.",
+    "The hub engine currently speaks Russian."
+   ]
+  },
+  {
+   "id": "start",
+   "title": "Getting started",
+   "summary": "From a new hub to the first task",
+   "points": [
+    "Open the Hubs tab, choose AkulkaHub or CatHub and pick an empty folder.",
+    "Add a project: akulkahub new <name> <repo path> (cathub for CatHub).",
+    "Work in it: akulkahub work <name>. Pick a model and describe the task in plain words.",
+    "The agent logs significant work. You can also just ask it to write it down.",
+    "Ask what was done and when. Say \"handoff\" to move a task to a fresh session.",
+    "\"Make main\" decides which hub the bar icon opens."
+   ]
+  },
+  {
+   "id": "keys",
+   "title": "Shortcuts and view",
+   "summary": "How to open the menus and what they show",
+   "points": [
+    "Super+Alt+H opens the hub menu; add Shift for the hub agent right away.",
+    "Super+Alt+C opens the Cat menu; add Shift for the setup agent.",
+    "A shortcut already in use is never taken over; the menu footer and the View tab show what is really set.",
+    "View tab: hide bar icons and menu blocks. A hidden menu still opens with its shortcut.",
+    "From a terminal: kitten keys, kitten ui, kitten show cat.bar."
+   ]
+  },
+  {
+   "id": "users",
+   "title": "Computer users",
+   "summary": "A separate login for another person",
+   "points": [
+    "Home → Computer users → new user. You type the name and passwords yourself in the window that opens.",
+    "The new user gets their own folder and Omarchy settings, without administrator rights.",
+    "You need the login screen with a user picker: install user picker, or kitten greeter install. Once, with the admin password.",
+    "To change users: log in on the user's row, or kitten user switch. This logs you out and closes open programs.",
+    "On the login screen pick a name with ← → or the mouse and type that user's password. Shut down and Restart buttons are at the bottom.",
+    "Preview the screen: kitten greeter test. Restore the stock one: kitten greeter remove.",
+    "If the login screen breaks: Ctrl+Alt+F3, log in and run sudo rm /etc/sddm.conf.d/zz-akulka-theme.conf && sudo reboot.",
+    "A new user gets the theme, the bar with the shark and Cat, shortcuts, menu, language, keyboard layout, window and screen settings. It installs itself at their first login and takes a couple of minutes.",
+    "Not copied: passwords, keys, Claude and git settings, browser, projects, files and third-party widgets. The hub is new and empty.",
+    "Hand the theme and widgets to an existing user: kitten user setup NAME. It applies at their next login; personal settings are kept.",
+    "To delete: Home → Computer users → delete on the user's row, or kitten user remove. The account and all its files are erased; a copy in ~/user-backups is offered first.",
+    "You cannot delete yourself, an administrator or the user the computer logs in as at startup. The user must be logged out."
+   ]
+  },
+  {
+   "id": "trouble",
+   "title": "Login and user problems",
+   "summary": "Black screen, a terminal instead of the desktop, password, adding and deleting",
+   "points": [
+    "A black screen with text and \"login:\" is a text console (Ctrl+Alt+F1…F6); nothing is broken. To get back, press Ctrl+Alt+F1, F2, F3… until you see the desktop or the login screen.",
+    "If you are already logged in on the console, type exit and press Enter. Do not start the desktop from the console: logging out would drop you back into it.",
+    "You see a terminal instead of the login screen after logging out: type exit. If that does not help, type systemctl reboot. Unsaved work is lost; if it asks for an administrator password you do not have, ask the administrator.",
+    "Read this guide in a terminal: kitten guide trouble. It is available to a user who has Cat installed.",
+    "Password rejected: check the keyboard layout and Caps Lock. A password typed in a terminal stays invisible, which is normal.",
+    "After 10 wrong attempts login is blocked for 2 minutes: wait. An administrator can unblock it: sudo faillock --user NAME --reset.",
+    "Forgotten password: an administrator sets a new one with sudo passwd NAME.",
+    "Cannot create a user: the name uses lowercase Latin letters, starts with a letter, has no spaces and must be free (see kitten users).",
+    "The user was created without a password (the two entries differed): sudo passwd NAME.",
+    "sudo refuses the new user: expected, they are not an administrator. Add and delete users from an administrator account.",
+    "Deletion says \"still logged in\": log in as that user and log out, or restart the computer. Last resort: sudo loginctl terminate-user NAME — their unsaved work is lost.",
+    "A deleted user comes back only from a copy: sudo useradd -m -s /bin/bash NAME, then sudo tar -xzpf ~/user-backups/FILE.tar.gz -C /home and sudo passwd NAME. Use the same name.",
+    "Broken login screen: Ctrl+Alt+F3, log in as an administrator and run sudo rm /etc/sddm.conf.d/zz-akulka-theme.conf && sudo reboot."
+   ]
+  },
+  {
+   "id": "git",
+   "title": "Repositories and updates",
+   "summary": "Worked from another computer? Check what is new",
+   "points": [
+    "Shark menu → Projects shows the branch plus new, unpushed and uncommitted changes for each one.",
+    "The repository is detected automatically: by the path the hub knows, or by searching ~/Projects, ~/Work and other usual folders for the address in the registry.",
+    "Fetch only asks the server and downloads information about new commits. Your files and branches stay as they are.",
+    "To get the changes, open the project and ask to pull them. Deal with uncommitted work first.",
+    "The ↓ numbers reflect the last fetch.",
+    "From a terminal: kitten repos and kitten fetch [project]."
+   ]
+  },
+  {
+   "id": "accounts",
+   "title": "Several GitHub accounts",
+   "summary": "Optional: work, personal and any others",
+   "points": [
+    "With one account or only public repos there is nothing to set up.",
+    "To connect: Hubs tab → GitHub accounts → connect. Open the right account in the browser first, or use a private window.",
+    "A new account becomes active at once. Click the previous one to switch back.",
+    "Account per project: shark menu → Projects → the person button (shown with two or more accounts).",
+    "That choice applies to fetch from the menu and kitten fetch, and only to https://github.com addresses. It does not affect push or plain git in a terminal.",
+    "A git@github.com address uses your SSH key: set up several accounts in ~/.ssh/config.",
+    "The commit author is separate: git config user.name and user.email inside the repository.",
+    "GitHub CLI stores the tokens. To disconnect an account: gh auth logout."
+   ]
+  },
+  {
+   "id": "secrets",
+   "title": "Keys and private data",
+   "summary": "What never goes to the agent or git",
+   "points": [
+    "Never paste keys, tokens or passwords into the chat: whatever the agent reads goes to the model.",
+    "Keep secrets in the project's .env and add .env to .gitignore. Put only variable names in .env.example.",
+    "Do not ask the agent to read or print .env. Fill in the values yourself.",
+    "In hub memory and logs write where to get a key, never the key.",
+    "MCP servers: reference tokens as ${VARIABLE_NAME} and keep the value in your environment.",
+    "Protection is partial: hooks stop the agent from editing .env, and scans only catch GitHub, Anthropic, AWS and private keys. Bot, payment and database keys can slip through.",
+    "Keep the hub repository private. Never commit other people's personal data or database dumps.",
+    "If a key leaks, revoke it and issue a new one at once. Deleting the commit is not enough."
+   ]
+  },
+  {
+   "id": "tokens",
+   "title": "Saving tokens",
+   "summary": "Read less, pick the right model",
+   "points": [
+    "One task, one session. A full context is expensive: plan a handoff at 50%, switch at 75%.",
+    "Match the model: opus for design and hard bugs, sonnet for code, haiku for search and routine.",
+    "Name the files and the result you expect so the agent does not search the whole repo.",
+    "Connect only the MCP servers you need.",
+    "Usage is shown in the shark menu and by the usage command."
+   ]
+  },
+  {
+   "id": "system",
+   "title": "System setup",
+   "summary": "What you can ask Cat",
+   "points": [
+    "Themes, wallpapers, the bar, keybindings, windows: describe what you want.",
+    "Before editing, Cat makes a backup and notes how to undo it.",
+    "Only you type sudo commands and passwords.",
+    "If something breaks, press \"Check setup\" or ask Cat.",
+    "File manager: the right-click menu has Copy as Path. It appears after Files restarts."
+   ]
+  }
+ ]
+}

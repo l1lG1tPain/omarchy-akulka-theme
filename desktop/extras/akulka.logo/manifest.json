@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "akulka.logo",
+  "name": "Shark menu button",
+  "version": "1.0.0",
+  "author": "akulka",
+  "description": "Omarchy menu button with a shark in a square",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "SharkLogo.qml"
+  },
+  "barWidget": {
+    "displayName": "Shark menu button",
+    "description": "Omarchy menu button with a shark in a square",
+    "category": "System",
+    "allowMultiple": false
+  }
+}
