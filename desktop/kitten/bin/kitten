@@ -38,6 +38,7 @@ kitten users              пользователи системы
 kitten user add           создать пользователя (нужен sudo)
 kitten user switch        выйти и выбрать пользователя на экране входа
 kitten user setup <имя>   отдать тему и виджеты (нужен sudo)
+kitten user update        обновить оформление всем (нужен sudo)
 kitten user remove [имя]  удалить пользователя с его файлами (нужен sudo)
 kitten greeter [test|install|remove]   экран входа с выбором пользователя
 kitten sounds             прослушать звуки сессий
@@ -70,6 +71,7 @@ kitten users              system users
 kitten user add           create a user (needs sudo)
 kitten user switch        log out and pick a user on the login screen
 kitten user setup <name>  hand over theme and widgets (sudo)
+kitten user update        update the setup for everyone (sudo)
 kitten user remove [name] delete a user and their files (needs sudo)
 kitten greeter [test|install|remove]   login screen with a user picker
 kitten sounds             play the session sounds
@@ -390,12 +392,14 @@ def user(args):
         sys.exit(users.add(tr))
     elif args == ["switch"]:
         sys.exit(users.switch(tr))
+    elif args == ["update"]:
+        sys.exit(users.update(tr))
     elif args[0] == "setup" and len(args) == 2:
         sys.exit(users.setup(tr, args[1]))
     elif args[0] == "remove" and len(args) <= 2:
         sys.exit(users.remove(tr, *args[1:]))
     else:
-        die("kitten user [add | switch | setup <name> | remove]")
+        die("kitten user [add | switch | setup <name> | update | remove]")
 
 
 def screen(args):

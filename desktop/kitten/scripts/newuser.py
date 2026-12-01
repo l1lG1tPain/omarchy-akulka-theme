@@ -16,16 +16,28 @@ dir="$HOME/.local/share/akulka-setup"
 self="$HOME/.config/omarchy/hooks/post-boot.d/10-akulka-setup.sh"
 [[ -f $dir/theme/install.sh ]] || exit 0
 (
-  # ждём, пока Omarchy закончит свою настройку и поднимется панель
+  # одна установка за раз
+  exec 9>"$dir/setup.lock"
+  flock -n 9 || exit 0
+  # сначала ждём панель, чтобы сразу сказать человеку, что идёт настройка
+  for _ in {1..60}; do
+    omarchy-shell lock status >/dev/null 2>&1 && break
+    sleep 1
+  done
+  notify-send -t 600000 "Оформление akulka" "Настраиваю стол. Не выходи из системы, пока не появится «Готово»." || true
+  # ждём, пока Omarchy закончит свою настройку
   for _ in {1..90}; do
-    omarchy-done check first-run-user && omarchy-shell lock status >/dev/null 2>&1 && break
+    omarchy-done check first-run-user && break
     sleep 2
   done
-  notify-send "Оформление akulka" "Настраиваю стол, подожди пару минут и не выходи из системы." || true
   if sh "$dir/theme/install.sh" --yes </dev/null >"$dir/setup.log" 2>&1; then
     rm -f "$self"
-    omarchy restart shell >>"$dir/setup.log" 2>&1
-    notify-send "Оформление akulka" "Готово. Если чего-то не видно, выйди и войди снова." || true
+    omarchy restart shell >>"$dir/setup.log" 2>&1 9>&-
+    if grep -q "▲" "$dir/setup.log"; then
+      notify-send -u critical "Оформление akulka" "Готово, но с замечаниями (строки ▲). Журнал: $dir/setup.log" || true
+    else
+      notify-send -t 600000 "Оформление akulka" "Готово. Если чего-то не видно, выйди и войди снова." || true
+    fi
   else
     notify-send -u critical "Оформление akulka" "Не получилось, повторю при следующем входе. Журнал: $dir/setup.log" || true
   fi
@@ -40,6 +52,8 @@ def package(folder):
         out = os.path.join(folder, "built")
         if subprocess.call([sys.executable, "-B", builder, out]) == 0:
             return out
+        print("▲ " + "свежий пакет не собрался, беру прежний: последних изменений в нём может не быть"
+              " / the new package failed to build, using the previous one")
     for path in (".config/omarchy/themes/akulka", "omarchy-akulka-theme"):
         found = os.path.join(HOME, path)
         if os.path.isfile(os.path.join(found, "install.sh")):
@@ -77,11 +91,12 @@ def pack(root, archive):
             tar.add(os.path.join(root, name), arcname=name, filter=clean)
 
 
-def transfer(tr, name, home, prefs):
-    """Переносит оформление пользователю name. True, если получилось."""
+def transfer(tr, name, home, prefs, source=None):
+    """Переносит оформление пользователю name. True, если получилось.
+    source — уже готовый пакет, чтобы не собирать его для каждого заново."""
     print(tr("Готовлю оформление…", "Preparing the desktop setup…"))
     with tempfile.TemporaryDirectory() as tmp:
-        source = package(tmp)
+        source = source or package(tmp)
         if not source:
             print("✖ " + tr("не нашёл пакет темы", "theme package not found"))
             return False

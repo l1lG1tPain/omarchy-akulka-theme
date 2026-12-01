@@ -1,6 +1,6 @@
 """Пользователи системы: создание, удаление и смена через выход на экран входа.
 Всё с правами администратора идёт через sudo в терминале: пароль вводит только человек."""
-import glob, grp, os, pwd, re, subprocess, time
+import glob, grp, os, pwd, re, subprocess, tempfile, time
 
 import greeter
 import newuser
@@ -219,6 +219,29 @@ def setup(tr, name):
         hint(tr)
         return 1
     return 0 if newuser.transfer(tr, name, pwd.getpwnam(name).pw_dir, prefs=False) else 1
+
+
+def update(tr, ask=input):
+    """Свежее оформление всем остальным пользователям; их личные настройки не заменяются."""
+    others = [p["name"] for p in people() if not p["current"]]
+    if not others:
+        print("✖ " + tr("других пользователей нет", "there are no other users"))
+        return 1
+    if not confirm(ask, tr(f"Обновить оформление у: {', '.join(others)}? sudo спросит твой пароль. [y/N] ",
+                           f"Update the setup for: {', '.join(others)}? sudo asks for your password. [y/N] ")):
+        print(tr("Ничего не изменено.", "Nothing was changed."))
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        source = newuser.package(tmp)
+        if not source:
+            print("✖ " + tr("не нашёл пакет темы", "theme package not found"))
+            return 1
+        failed = [n for n in others
+                  if not newuser.transfer(tr, n, pwd.getpwnam(n).pw_dir, prefs=False, source=source)]
+    if failed:
+        print("✖ " + tr("не обновлены: ", "not updated: ") + ", ".join(failed))
+        hint(tr)
+    return 1 if failed else 0
 
 
 def switch(tr, ask=input):

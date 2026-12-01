@@ -234,6 +234,11 @@ def first_hub():
     except (OSError, ValueError, subprocess.SubprocessError):
         return say(False, tr("хаб: создай позже в меню Кэт", "hub: create one later from the Cat menu"))
     if hubs["hubs"]:
+        for h in hubs["hubs"]:
+            try:
+                base.update_hub(h["path"])
+            except (OSError, ImportError, SyntaxError) as e:
+                say(False, tr("хаб не обновлён: ", "hub not updated: ") + f"{h['path']}: {e}")
         os.makedirs(os.path.join(hubs["active"], ".kit"), exist_ok=True)
         open(os.path.join(hubs["active"], ".kit", "external-notify"), "w").close()
         return say(True, tr("хаб уже есть: ", "hub already there: ") + hubs["active"])

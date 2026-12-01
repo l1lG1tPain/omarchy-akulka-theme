@@ -3,7 +3,7 @@
 widgets [install] [--yes] — поставить или обновить · widgets remove — убрать · widgets status
 widgets auto — то, что делает setup: ставит без вопроса, если виджетов ещё нет и их не убирали.
 Чужие файлы не затирает: прежние копии уходят в ~/.local/state/akulka-kit/bak/."""
-import json, os, shutil, subprocess, sys, time, zipfile
+import hashlib, json, os, shutil, subprocess, sys, tempfile, time, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
@@ -14,9 +14,14 @@ KITTEN = os.path.join(HOME, "kitten")
 SETTINGS = os.path.join(HOME, ".claude/settings.json")
 BACKUP = os.path.join(HOME, ".local/state/akulka-kit/bak", str(int(time.time())))
 MARK = ".installed-by-hub"
+COMMAND = os.path.join(HOME, ".local/bin/kitten")
 IDS = ("akulka.kit", "akulka.kitten")
 EXTENSION = os.path.join(HOME, ".local/share/nautilus-python/extensions/copy_path.py")
 REMOVED = os.path.join(HOME, ".config/akulka/widgets-removed")
+EXTENSION_SUM = os.path.join(HOME, ".config/akulka/copy_path.sha256")  # какую версию ставили мы
+# Движок хаба: только это обновляется. Проекты, правила, настройки и память хозяина не трогаются.
+ENGINE = ("bin", "scripts", "kit", "prompts", "mcp", "projects/_template",
+          ".claude/agents", ".claude/output-styles", ".claude/skills", "desktop")
 HOOK_FILE = os.path.join(PLUGINS, "akulka.kit/bin/akulka_sessions.py")
 EVENTS = {"SessionStart": "", "UserPromptSubmit": "", "PreToolUse": "AskUserQuestion|ExitPlanMode",
           "PostToolUse": "", "Notification": "", "Stop": "", "SessionEnd": ""}
@@ -79,6 +84,19 @@ def plugin(pid, source="plugins"):
     say(True, tr("виджет ", "widget ") + pid)
 
 
+def link_command():
+    """Чтобы работало просто kitten. Чужую команду с тем же именем не заменяет."""
+    target = os.path.join(KITTEN, "bin/kitten")
+    if os.path.realpath(COMMAND) == os.path.realpath(target):
+        return say(True, tr("команда kitten", "the kitten command"))
+    if os.path.lexists(COMMAND):
+        return say(False, tr(f"{short(COMMAND)} уже есть — не трогаю, запускай {short(target)}",
+                             f"{short(COMMAND)} already exists, left as is; run {short(target)}"))
+    os.makedirs(os.path.dirname(COMMAND), exist_ok=True)
+    os.symlink(target, COMMAND)
+    say(True, tr("команда kitten", "the kitten command"))
+
+
 def kitten():
     """Команда kitten, инструкции и чистый шаблон для новых хабов."""
     fresh = not os.path.exists(KITTEN)
@@ -86,6 +104,8 @@ def kitten():
         ok = os.path.isfile(os.path.join(KITTEN, "bin/kitten"))
         say(ok, tr("~/kitten уже есть и поставлен не отсюда — не трогаю",
                    "~/kitten already exists and was not installed from here, left as is"))
+        if ok:
+            link_command()
         return ok
     os.makedirs(KITTEN, exist_ok=True)
     open(os.path.join(KITTEN, MARK), "w").close()
@@ -104,7 +124,7 @@ def kitten():
             if info.external_attr >> 16 & 0o111:
                 os.chmod(target, 0o755)
     shutil.copytree(HERE, os.path.join(template, "desktop"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    say(True, tr("команда ", "command ") + "~/kitten/bin/kitten")
+    link_command()
     return True
 
 
@@ -116,15 +136,67 @@ def own_extension():
         return False
 
 
+def digest(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def remember_extension():
+    os.makedirs(os.path.dirname(EXTENSION_SUM), exist_ok=True)
+    with open(EXTENSION_SUM, "w", encoding="utf-8") as f:
+        f.write(digest(EXTENSION) + "\n")
+
+
+def update_hub(hub):
+    """Обновляет движок хаба, созданного из шаблона. Заменяемые файлы копируются в BACKUP."""
+    hub = os.path.realpath(hub)
+    if not os.path.isfile(os.path.join(hub, "desktop/install.py")):
+        return  # не из шаблона: свой хаб человека не трогаем
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = os.path.join(tmp, "hub")
+        shutil.copytree(os.path.join(KITTEN, "template"), fresh)
+        if os.path.exists(os.path.join(hub, ".cathub")):
+            sys.path.insert(0, os.path.join(KITTEN, "scripts"))
+            from catify import catify
+            catify(fresh)
+        changed = 0
+        for top in ENGINE:
+            for folder, _, files in os.walk(os.path.join(fresh, top)):
+                for name in files:
+                    src = os.path.join(folder, name)
+                    rel = os.path.relpath(src, fresh)
+                    dst = os.path.join(hub, rel)
+                    # ссылки, ведущие из хаба наружу, не перезаписываем
+                    if not os.path.realpath(dst).startswith(hub + os.sep):
+                        continue
+                    if os.path.isfile(dst):
+                        if digest(src) == digest(dst):
+                            continue
+                        old = os.path.join(BACKUP, "hubs", os.path.basename(hub), rel)
+                        os.makedirs(os.path.dirname(old), exist_ok=True)
+                        shutil.copy2(dst, old)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    changed += 1
+    say(True, tr(f"хаб {short(hub)}: обновлено файлов {changed}", f"hub {short(hub)}: files updated {changed}"))
+
+
 def extension():
     """«Скопировать как путь» в файловом менеджере. Нужны nautilus-python и wl-clipboard из Omarchy."""
     if own_extension():
+        remember_extension()
         return say(True, tr("«Скопировать как путь» уже есть", "Copy as Path is already there"))
-    if os.path.exists(EXTENSION):
+    try:
+        with open(EXTENSION_SUM, encoding="utf-8") as f:
+            outdated = f.read().strip() == digest(EXTENSION)  # наша прежняя версия, не правленная
+    except OSError:
+        outdated = False
+    if os.path.exists(EXTENSION) and not outdated:
         return say(False, tr(f"{short(EXTENSION)} уже есть и отличается — не трогаю",
                              f"{short(EXTENSION)} exists and differs, left as is"))
     os.makedirs(os.path.dirname(EXTENSION), exist_ok=True)
     shutil.copy2(os.path.join(HERE, "files", "copy_path.py"), EXTENSION)
+    remember_extension()
     say(True, tr("«Скопировать как путь» в файловом менеджере (после перезапуска Files)",
                  "Copy as Path in the file manager (after Files restarts)"))
     if shutil.which("pacman") and not run("pacman", "-Q", "nautilus-python"):
@@ -324,6 +396,10 @@ def remove():
     open(REMOVED, "w").close()  # чтобы setup не поставил виджеты снова
     if all(os.path.exists(os.path.join(PLUGINS, pid, MARK)) for pid in IDS):
         kitten_run("keys", "remove")
+    target = os.path.join(KITTEN, "bin/kitten")
+    if os.path.islink(COMMAND) and os.readlink(COMMAND) == target and os.path.exists(os.path.join(KITTEN, MARK)):
+        os.remove(COMMAND)
+        say(True, tr("команда kitten убрана", "the kitten command was removed"))
     for pid in IDS:
         dst = os.path.join(PLUGINS, pid)
         if not os.path.exists(os.path.join(dst, MARK)):
