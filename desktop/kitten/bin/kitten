@@ -9,6 +9,7 @@ HOME = os.path.expanduser("~")
 NAME = re.compile(r"^[\w-]{1,40}$")
 sys.path.append(os.path.join(HERE, "scripts"))
 import greeter
+import power
 import prefs
 import repos
 import users
@@ -17,6 +18,7 @@ HELP = """kitten                    агент настройки системы
 kitten hubs               список хабов (● — главный, его показывает акула)
 kitten new [папка]        создать свой AkulkaHub  (--no-setup — только файлы)
 kitten new --cat [папка]  то же с котёнком: CatHub
+kitten power [режим]      крышка и экран: lid|awake on|off|toggle, screen-off
 kitten layout [режим]     раскладка окон стола: dwindle | scrolling | floating
 kitten guide [тема]       как работать с хабом и личными данными
 kitten ask <тема>         агент объяснит тему
@@ -50,6 +52,7 @@ kitten ask <topic>        let the agent explain a topic
 kitten hubs               list hubs (● is the main one, opened by the bar icon)
 kitten new [folder]       create your own AkulkaHub  (--no-setup: files only)
 kitten new --cat [folder] the same with a kitten: CatHub
+kitten power [mode]       lid and screen: lid|awake on|off|toggle, screen-off
 kitten layout [mode]      workspace layout: dwindle | scrolling | floating
 kitten add <folder> [name] connect an existing hub
 kitten use <name>         make a hub the main one
@@ -338,6 +341,25 @@ def launch(what):
     os.execvp("omarchy-launch-tui", ["omarchy-launch-tui", *args])
 
 
+def lid_screen(args):
+    if not args or args == ["--json"]:
+        now = power.state()
+        if args:
+            return print(json.dumps(now))
+        for key in ("lid", "awake"):
+            print(f"  {'✔' if now[key] else '○'} {key}")
+        return
+    if args == ["screen-off"]:
+        done = power.screen_off()
+    elif len(args) == 2 and args[0] in ("lid", "awake") and args[1] in ("on", "off", "toggle"):
+        on = not power.state()[args[0]] if args[1] == "toggle" else args[1] == "on"
+        done = (power.set_lid if args[0] == "lid" else power.set_awake)(on)
+    else:
+        die("kitten power [lid|awake on|off|toggle] | screen-off")
+    if not done:
+        die(tr("не получилось изменить режим", "could not change the mode"))
+
+
 def keys(args):
     if args == ["remove"]:
         if not prefs.remove_keys():
@@ -499,6 +521,8 @@ def main(a):
         account(rest)
     elif cmd == "launch" and rest:
         launch(rest[0])
+    elif cmd == "power":
+        lid_screen(rest)
     elif cmd == "keys":
         keys(rest)
     elif cmd == "ui":

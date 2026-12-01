@@ -9,7 +9,7 @@ BEGIN, END = "-- >>> akulka keys", "-- <<< akulka keys"
 
 DEFAULTS = {name: True for name in (
     "shark.bar", "shark.limits", "shark.sessions", "shark.recent", "shark.stats", "shark.chart", "shark.today",
-    "cat.bar", "cat.windows", "cat.system", "cat.users")}
+    "cat.bar", "cat.windows", "cat.system", "cat.users", "cat.power")}
 
 # имя, модификаторы (маска Hyprland), клавиша, действие Lua, подписи
 ACTIONS = (

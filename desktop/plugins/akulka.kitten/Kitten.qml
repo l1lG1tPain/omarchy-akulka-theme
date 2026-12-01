@@ -72,6 +72,7 @@ BarWidget {
 
   property var people: ({ "users": [], "greeter": false })
   property bool usersOpen: false
+  property var power: ({ "laptop": false, "lid": false, "awake": false })
   property var ui: ({})
   property var keys: ({})
   function shown(key) { return ui[key] !== false }
@@ -105,6 +106,13 @@ BarWidget {
     accountsProc.running = true
     uiProc.running = true
     usersProc.running = true
+    powerProc.running = true
+  }
+
+  function setPower(mode) {
+    if (powerChange.running) return
+    powerChange.command = ["python3", cli, "power", mode, "toggle"]
+    powerChange.running = true
   }
 
   // Команды запускаются списком аргументов, без оболочки.
@@ -203,6 +211,19 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: { try { root.people = JSON.parse(text) } catch (e) { console.warn("akulka.kitten: пользователи", e) } }
     }
+  }
+
+  Process {
+    id: powerProc
+    command: ["python3", root.cli, "power", "--json"]
+    stdout: StdioCollector {
+      onStreamFinished: { try { root.power = JSON.parse(text) } catch (e) { console.warn("akulka.kitten: крышка и экран", e) } }
+    }
+  }
+
+  Process {
+    id: powerChange
+    onExited: powerProc.running = true
   }
 
   Process {
@@ -355,6 +376,28 @@ BarWidget {
     onClicked: root.change(["toggle", key])
   }
 
+  // Круглая кнопка из одного значка; что она делает, говорит Кэт.
+  component Orb: Card {
+    id: orb
+    property string icon: ""
+    width: Style.space(52)
+    height: width
+    radius: width / 2
+    border.width: selected ? 2 : 1
+    scale: hovered ? 1.08 : 1
+    onSayChanged: if (hovered) root.hint = say
+
+    Behavior on scale { NumberAnimation { duration: Style.duration(120) } }
+
+    Label {
+      anchors.centerIn: parent
+      text: orb.icon
+      color: orb.tint
+      opacity: orb.selected || orb.hovered ? 1 : 0.7
+      font.pixelSize: Style.font.heading * 1.2
+    }
+  }
+
   // Широкая карточка с крупным маскотом на фоне.
   component Banner: Card {
     id: banner
@@ -395,7 +438,7 @@ BarWidget {
     bar: root.bar
     open: root.menuOpen
     contentWidth: popup.fittedContentWidth(Style.space(420))
-    contentHeight: popup.fittedContentHeight(Style.space(560))
+    contentHeight: popup.fittedContentHeight(Style.space(640))
     focusTarget: escCatcher
 
     PanelKeyCatcher {
@@ -696,6 +739,40 @@ BarWidget {
                 }
               }
             }
+
+            Header { visible: root.shown("cat.power"); text: root.t("power") }
+
+            // Высота с запасом: кнопка под курсором немного растёт.
+            Item {
+              visible: root.shown("cat.power")
+              width: parent.width
+              height: Style.space(60)
+
+              Row {
+                anchors.centerIn: parent
+                spacing: Style.space(24)
+                Orb {
+                  visible: root.power.laptop
+                  tint: root.blue
+                  icon: "󰌢"
+                  selected: root.power.lid
+                  say: root.t(selected ? "power.lid.on" : "power.lid.off")
+                  onClicked: root.setPower("lid")
+                }
+                Orb {
+                  tint: "#e6c08a"
+                  icon: "󰅶"
+                  selected: root.power.awake
+                  say: root.t(selected ? "power.awake.on" : "power.awake.off")
+                  onClicked: root.setPower("awake")
+                }
+                Orb {
+                  icon: "󰶐"
+                  say: root.t("power.screen")
+                  onClicked: root.run(["python3", root.cli, "power", "screen-off"])
+                }
+              }
+            }
           }
 
           Column {
@@ -898,11 +975,11 @@ BarWidget {
               Repeater {
                 model: [
                   { "key": "cat.windows", "icon": "󰕰" }, { "key": "cat.system", "icon": "󰒓" },
-                  { "key": "cat.users", "icon": "󰀄" }
+                  { "key": "cat.users", "icon": "󰀄" }, { "key": "cat.power", "icon": "󰌢" }
                 ]
                 Toggle {
                   required property var modelData
-                  width: (catTiles.width - catTiles.spacing * 2) / 3
+                  width: (catTiles.width - catTiles.spacing * 3) / 4
                   key: modelData.key
                   icon: modelData.icon
                 }
