@@ -554,7 +554,7 @@ def main(a):
         sys.exit(update.system(tr))
     elif cmd == "update":
         if "--json" in rest:
-            return print(json.dumps({"possible": bool(update.source())}))
+            return print(json.dumps({"possible": bool(update.source()), "available": update.available()}))
         sys.exit(update.run(tr))
     elif cmd == "greeter":
         screen(rest)

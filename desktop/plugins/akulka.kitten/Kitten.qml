@@ -217,6 +217,15 @@ BarWidget {
     }
   }
 
+  // Раз в час спрашиваем; в сеть команда ходит не чаще раза в день.
+  Timer {
+    interval: 3600000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: if (!updateProc.running) updateProc.running = true
+  }
+
   // Обновление из пакета темы есть не везде: у автора кнопки нет.
   Process {
     id: updateProc
@@ -294,7 +303,7 @@ BarWidget {
     labelVisible: false
     fixedWidth: root.vertical ? root.barSize : 15 * root.unit + Style.space(8)
     fixedHeight: root.vertical ? 15 * root.unit + Style.space(8) : root.barSize
-    tooltipText: root.t("tooltip")
+    tooltipText: root.t("tooltip") + (root.updates.available ? "\n" + root.t("update.ready") : "")
     onPressed: function(b) {
       if (b === Qt.RightButton) root.terminal([root.cli])
       else root.toggleMenu()
@@ -308,6 +317,20 @@ BarWidget {
       x: Math.round((button.width - width) / 2 * root.dpr) / root.dpr
       y: Math.round((button.height - height) / 2 * root.dpr) / root.dpr
       scale: button.pressScale
+    }
+
+    // Точка: вышло свежее оформление.
+    Rectangle {
+      visible: root.updates.available === true
+      width: Style.space(6)
+      height: width
+      radius: width / 2
+      color: root.pink
+      border.width: 1
+      border.color: "#0d0c10"
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.topMargin: Style.space(3)
     }
   }
 

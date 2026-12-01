@@ -29,6 +29,7 @@
   "wallpaper.say": "Switch to the theme's next wallpaper.",
   "check": "Check setup",
   "check.say": "Checks widgets, theme, hooks and lock screen. If there is an update, asks before installing.",
+  "update.ready": "A Cat update is available",
   "cat.update": "get the Cat update",
   "cat.update.say": "Downloads the newest setup and asks before installing. No GitHub login needed.",
   "update": "Update",

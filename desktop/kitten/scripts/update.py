@@ -1,5 +1,5 @@
 """Свежее оформление из открытого репозитория темы. Вход в GitHub и ключи не нужны."""
-import json, os, pwd, subprocess, tempfile
+import json, os, pwd, subprocess, tempfile, time
 
 import users
 
@@ -8,6 +8,8 @@ MARK = os.path.join(HOME, "kitten/.installed-by-hub")
 SOURCE = os.path.join(HOME, ".config/akulka/source.json")  # пишет установщик темы
 THEME = os.path.join(HOME, ".config/omarchy/themes/akulka")
 LOG = "/tmp/omarchy-update.log"  # общий для всех пользователей: чужой файл не даёт обновить систему
+CACHE = os.path.join(HOME, ".cache/akulka/update.json")  # последняя проверка
+DAY = 24 * 3600
 ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # открытому репозиторию пароль не нужен
 
 
@@ -30,6 +32,33 @@ def latest(url):
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
+
+
+def available(now=None):
+    """Есть ли свежая версия. В сеть ходит не чаще раза в день; после неудачи пробует снова."""
+    have = source()
+    if not have or not have.get("commit"):
+        return False  # ставили не из git: сравнивать не с чем
+    now = time.time() if now is None else now
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            seen = json.load(f)
+        if seen["have"] == have["commit"] and 0 <= now - seen["checked"] < DAY:
+            return seen["latest"] != have["commit"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    new = latest(have["url"])
+    if not new:
+        return False
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        tmp = f"{CACHE}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"checked": now, "have": have["commit"], "latest": new}, f)
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
+    return new != have["commit"]
 
 
 def system(tr):
